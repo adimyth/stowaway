@@ -206,7 +206,11 @@ struct SessionDetailView: View {
             if !recorder.isActive { player.load(session) }
             loaded = true
             // For checking playback in the simulator without touching the screen.
-            if ProcessInfo.processInfo.arguments.contains("-autoplay") { player.play() }
+            if ProcessInfo.processInfo.arguments.contains("-autoplay") {
+                // from the second sentence, as a tap on it would, so the marked line can be seen
+                let spoken = entries.filter { !$0.isNote }
+                if spoken.count > 1 { player.play(from: spoken[1].date) } else { player.play() }
+            }
             if ProcessInfo.processInfo.arguments.contains("-transcribeAgain") {
                 later.transcribeAgain(session, languages: recorder.languageCodes)
             }
@@ -306,7 +310,7 @@ struct SessionDetailView: View {
                     Button("Generate transcript") {
                         later.transcribe([session], languages: recorder.languageCodes)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(InkButton())
                 }
             }
             .padding(.horizontal, 22)
@@ -454,10 +458,12 @@ private struct EntryRow: View {
         .padding(.horizontal, 22)
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // the line being heard, marked in the margin like a reader's pencil
+        // the line being heard: highlighted like a marker over print, with a stroke in the margin
+        .background(isActive ? Color.accent.opacity(0.13) : Color.clear)
         .overlay(alignment: .leading) {
-            if isActive { Rectangle().fill(Color.accent).frame(width: 3).padding(.vertical, 6) }
+            if isActive { Rectangle().fill(Color.accent).frame(width: 3) }
         }
+        .animation(.easeOut(duration: 0.2), value: isActive)
         .contentShape(Rectangle())
         .accessibilityHint(canPlay ? "Plays the recording from this sentence" : "")
     }
@@ -654,7 +660,7 @@ private struct SummaryPane: View {
                     .foregroundStyle(Color.ink2)
                 if summaries.running == nil {
                     Button("Generate summary") { summaries.write(for: session) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(InkButton())
                 }
             }
         } else {
