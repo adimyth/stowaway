@@ -90,6 +90,24 @@ The recording's title in the list is the one typed by hand (swipe or long-press 
 - **Force-quitting the app (swiping it away) stops it.** So does running out of battery; the transcript up to the last sentence and all closed audio segments survive.
 - **Battery.** Expect a noticeable drain over a full day; carry a power bank.
 
+## Roadmap
+
+Stowaway is built one milestone at a time, in this order. Each milestone ends in something you can use, and has a test that says when it is finished.
+
+| # | Milestone | What you get | Finished when | Status |
+| --- | --- | --- | --- | --- |
+| 1 | **First showing** | The app as it is today: record with the phone locked, a transcript in up to four of 26 languages, speakers told apart, a summary with key points and to-dos, Ask, and export to PDF and text. Source public, with a demo video. | A real conversation goes from one tap to a summary on the release build, and the repository is public. | In progress |
+| 2 | **Install from a link** | A TestFlight build, so trying it no longer needs a Mac and Xcode. | Someone without a Mac installs it and records. | Next |
+| 3 | **Speakers in a recording** | Everyone who spoke listed on the recording's page, and renamed with one tap. Today the voices are told apart and naming is behind a long press. | Speaker labels are checked against a real meeting and the names read correctly in the transcript, the summary and the export. | Partly built |
+| 4 | **People across recordings** | Name someone once and later recordings label them by themselves. Today this works for the owner's own voice. | A person named in one recording is labelled correctly in the next three they appear in. | Planned |
+| 5 | **Meetings told apart** | A recording left running all day split into its separate conversations, each with its own title and summary. | A day with three meetings and the gaps between them comes out as three recordings. | Planned |
+| 6 | **A second pass over the transcript** | Misheard words corrected after the recording ends, with every change marked so it can be checked. A first version exists and gets about half of its changes right, which is not enough. | Wrong changes are rare enough for it to be on by default. | Prototype |
+| 7 | **Better summaries** | Summaries tested in Hindi and Hinglish as well as English, and a minutes-of-meeting layout. | Summaries of the same meetings read as faithful in all three, checked against the recordings. | Planned |
+| 8 | **Cooler and longer** | Summaries that do not heat the phone, and less battery used while recording (2 to 5% an hour today, measured on an iPhone 17). | A summary of an hour-long recording leaves the phone's thermal state unchanged. | Planned |
+| 9 | **App Store** | A public listing. The app shrinks by fetching each language's model on demand instead of carrying all of them (about 400 MB today). | The listing is live. | Planned |
+
+Two things hold for every milestone: nothing leaves the phone, and the app stays something you start with one tap and then forget about.
+
 ## How it is built
 
 | Path | What it is |
