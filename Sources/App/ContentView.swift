@@ -971,134 +971,245 @@ private struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                ForEach(LanguageChoice.groups, id: \.self) { group in
-                    Section {
-                        ForEach(LanguageChoice.allCases.filter { $0.group == group }) { choice in
-                            let on = recorder.languages.contains(choice)
-                            let full = !on && recorder.languages.count >= LanguageChoice.most
-                            Button {
-                                if on {
-                                    recorder.languages.remove(choice)
-                                } else {
-                                    recorder.languages.insert(choice)
-                                }
-                            } label: {
-                                HStack {
-                                    Text(choice.title)
-                                        .foregroundStyle(full ? Color.ink3 : Color.ink)
-                                    Spacer()
-                                    if on {
-                                        Image(systemName: "checkmark")
-                                            .fontWeight(.semibold)
-                                            .foregroundStyle(Color.accent)
-                                    }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Settings")
+                        .font(.display(48, .regular, italic: true))
+                        .tracking(-1)
+                        .foregroundStyle(Color.ink)
+                        .padding(.bottom, 8)
+                        .accessibilityAddTraits(.isHeader)
+
+                    SettingsSection(title: "Listen for", detail: "\(recorder.languages.count) of \(LanguageChoice.most)", heavy: true,
+                                    footer: recorder.status == .idle
+                                        ? "Pick the languages you expect to hear, up to \(LanguageChoice.most). All of them are listened for at once and the language is worked out sentence by sentence, so there is nothing to choose while recording. A language mixed with English (Hinglish) needs only that language. Fewer languages use less battery."
+                                        : "The languages can be changed when the recording is stopped.") {
+                        ForEach(LanguageChoice.groups, id: \.self) { group in
+                            Text(group)
+                                .eyebrow()
+                                .padding(.top, 2)
+                            Flow(spacing: 8) {
+                                ForEach(LanguageChoice.allCases.filter { $0.group == group }) { choice in
+                                    language(choice)
                                 }
                             }
-                            .tint(.primary)
-                            .disabled(full)
-                            .accessibilityAddTraits(on ? .isSelected : [])
-                        }
-                        .disabled(recorder.status != .idle)
-                        .listRowBackground(Color.card)
-                    } header: {
-                        Text(group == LanguageChoice.groups[0] ? "Listen for · \(group)" : group)
-                    } footer: {
-                        if group == LanguageChoice.groups.last {
-                            Text(recorder.status == .idle
-                                 ? "Tick the languages you expect to hear, up to \(LanguageChoice.most). Everything ticked is listened for at once and the language is worked out sentence by sentence, so there is nothing to choose while recording. A language mixed with English (Hinglish) needs only that language ticked. Fewer languages use less battery."
-                                 : "The languages can be changed when the recording is stopped.")
                         }
                     }
-                }
-                Section {
-                    Picker("Battery saver", selection: $recorder.saver) {
-                        ForEach(Recorder.SaverMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
+
+                    SettingsSection(title: "Battery saver",
+                                    footer: "In battery saver the audio is only saved while recording, and the transcript is generated when the recording ends. Under 20% battery it waits for the charger. Automatic turns battery saver on in Low Power Mode or under 20% battery.") {
+                        Choices(options: Recorder.SaverMode.allCases, title: \.title, selection: $recorder.saver)
+                    }
+
+                    SettingsSection(title: "Live Transcription",
+                                    footer: "Off: each sentence appears a few seconds after it is finished. On: words appear at once while you watch, which uses more battery and catches less in a noisy room. It pauses by itself when the phone is locked.") {
+                        Toggle(isOn: $recorder.liveWords) {
+                            Text("Show words as they are spoken")
+                                .font(.display(17))
+                                .foregroundStyle(Color.ink)
+                        }
+                        .tint(.accent)
+                    }
+
+                    SettingsSection(title: "Appearance") {
+                        Choices(options: Appearance.allCases, title: \.title, selection: $appearance)
+                    }
+
+                    SettingsSection(title: "Who is speaking",
+                                    footer: "Each recording's voices are told apart on this phone after it ends. To teach it yours, hold a line you said in any transcript and choose “This is me”; every recording is then relabelled. It is right most of the time on long turns and often wrong on short ones or in a crowd.") {
+                        if tagger.ownerSamples == 0 {
+                            SettingsRow(label: "Your voice", value: "Not known yet")
+                        } else {
+                            SettingsRow(label: "Your voice", value: tagger.ownerSamples == 1 ? "Known from 1 line" : "Known from \(tagger.ownerSamples) lines")
+                            Button("Forget my voice", role: .destructive) { tagger.forgetOwner() }
+                                .font(.display(17, .regular, italic: true))
+                                .foregroundStyle(Color.emberInk)
+                                .frame(minHeight: 44)
                         }
                     }
-                    .listRowBackground(Color.card)
-                } footer: {
-                    Text("In battery saver the audio is only saved while recording, and the transcript is generated when the recording ends. Under 20% battery it waits for the charger. Automatic turns battery saver on in Low Power Mode or under 20% battery.")
-                }
-                Section {
-                    Toggle("Live Transcription", isOn: $recorder.liveWords)
-                        .listRowBackground(Color.card)
-                } footer: {
-                    Text("Off: each sentence appears a few seconds after it is finished. On: words appear at once while you watch, which uses more battery and catches less in a noisy room. It pauses by itself when the phone is locked.")
-                }
-                Section {
-                    Picker("Appearance", selection: $appearance) {
-                        ForEach(Appearance.allCases) { choice in
-                            Text(choice.title).tag(choice)
-                        }
+
+                    SettingsSection(title: "Summaries",
+                                    footer: "Each recording gets a title, a summary, key points and to-dos, generated on this phone while the app is open. Gemma 4, Google's open model, writes the better summaries and also handles Hindi; it is a one-time \(SummaryWriter.modelSize) download. Without it, iPhones with Apple Intelligence use that instead: nothing to download, but its summaries are rougher and it does not know Hindi.") {
+                        SummaryModelRow()
                     }
-                    .listRowBackground(Color.card)
-                }
-                Section {
-                    if tagger.ownerSamples == 0 {
-                        Text("Not known yet")
-                            .foregroundStyle(Color.ink2)
-                            .listRowBackground(Color.card)
-                    } else {
-                        LabeledContent("Your voice", value: tagger.ownerSamples == 1 ? "Known from 1 line" : "Known from \(tagger.ownerSamples) lines")
-                            .listRowBackground(Color.card)
-                        Button("Forget my voice", role: .destructive) { tagger.forgetOwner() }
-                            .listRowBackground(Color.card)
+
+                    SettingsSection(title: "On this phone",
+                                    footer: "Audio and transcripts never leave the phone. They are also in the Files app: On My iPhone › \(AppInfo.name) › Sessions.") {
+                        SettingsRow(label: "Recordings", value: "\(library.summaries.count)")
+                        SettingsRow(label: "Space used", value: ByteCountFormatter.string(fromByteCount: library.totalBytes, countStyle: .file))
+                        SettingsRow(label: "Space free", value: ByteCountFormatter.string(fromByteCount: SessionFiles.freeDiskBytes(), countStyle: .file))
                     }
-                } header: {
-                    Text("Who is speaking")
-                } footer: {
-                    Text("Each recording's voices are told apart on this phone after it ends. To teach it yours, hold a line you said in any transcript and choose “This is me”; every recording is then relabelled. It is right most of the time on long turns and often wrong on short ones or in a crowd.")
+
+                    SettingsSection(title: "Recording other people", footer: Consent.notice) { EmptyView() }
+
+                    SettingsSection(title: "Built with",
+                                    footer: "Speech recognition: TinyASR by Telegram (Apache 2.0). Summaries: llama.cpp (MIT) running Gemma 4 by Google (Apache 2.0). Voices: FluidAudio (Apache 2.0) with pyannote speaker-diarization-community-1 and WeSpeaker models (CC BY 4.0). Typeface: Fraunces (SIL Open Font License).") { EmptyView() }
                 }
-                Section {
-                    SummaryModelRow()
-                        .listRowBackground(Color.card)
-                } header: {
-                    Text("Summaries")
-                } footer: {
-                    Text("Each recording gets a title, a summary, key points and to-dos, generated on this phone while the app is open. Gemma 4, Google's open model, writes the better summaries and also handles Hindi; it is a one-time \(SummaryWriter.modelSize) download. Without it, iPhones with Apple Intelligence use that instead: nothing to download, but its summaries are rougher and it does not know Hindi.")
-                }
-                Section {
-                    Group {
-                        LabeledContent("Recordings", value: "\(library.summaries.count)")
-                        LabeledContent("Space used", value: ByteCountFormatter.string(fromByteCount: library.totalBytes, countStyle: .file))
-                        LabeledContent("Space free", value: ByteCountFormatter.string(fromByteCount: SessionFiles.freeDiskBytes(), countStyle: .file))
-                    }
-                    .listRowBackground(Color.card)
-                } header: {
-                    Text("On this phone")
-                } footer: {
-                    Text("Audio and transcripts never leave the phone. They are also in the Files app: On My iPhone › \(AppInfo.name) › Sessions.")
-                }
-                Section {
-                    Text(Consent.notice)
-                        .font(.footnote)
-                        .foregroundStyle(Color.ink2)
-                        .listRowBackground(Color.card)
-                } header: {
-                    Text("Recording other people")
-                }
-                Section {
-                    Text("Speech recognition: TinyASR by Telegram (Apache 2.0). Summaries: llama.cpp (MIT) running Gemma 4 by Google (Apache 2.0). Voices: FluidAudio (Apache 2.0) with pyannote speaker-diarization-community-1 and WeSpeaker models (CC BY 4.0).")
-                        .font(.footnote)
-                        .foregroundStyle(Color.ink2)
-                        .listRowBackground(Color.card)
-                } header: {
-                    Text("Built with")
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 22)
+                .padding(.bottom, 24)
             }
-            .scrollContentBackground(.hidden)
             .background(Color.paper.ignoresSafeArea())
-            .navigationTitle("Settings")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.paper, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .font(.display(18, .regular, italic: true))
                 }
             }
         }
+    }
+
+    /// One language as a tag to switch on and off: filled when it is listened for.
+    private func language(_ choice: LanguageChoice) -> some View {
+        let on = recorder.languages.contains(choice)
+        let full = !on && recorder.languages.count >= LanguageChoice.most
+        return Button {
+            if on {
+                recorder.languages.remove(choice)
+            } else {
+                recorder.languages.insert(choice)
+            }
+        } label: {
+            Text(choice.title)
+                .font(.subheadline.weight(on ? .semibold : .regular))
+                .foregroundStyle(on ? Color.paper : full ? Color.ink3 : Color.ink)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 40)
+                .background(on ? Color.ink : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(on ? Color.ink : Color.hairline))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(full || recorder.status != .idle)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A part of the settings page: its name under a rule, what can be set, and a few words on what it does.
+private struct SettingsSection<Content: View>: View {
+    let title: String
+    var detail = ""
+    /// The first section's rule is the heavy one that closes the page's heading.
+    var heavy = false
+    var footer = ""
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.display(22, .medium))
+                    .foregroundStyle(Color.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                if !detail.isEmpty {
+                    Text(detail).eyebrow()
+                }
+            }
+            content
+            if !footer.isEmpty {
+                Text(footer)
+                    .font(.footnote)
+                    .lineSpacing(3)
+                    .foregroundStyle(Color.ink2)
+            }
+        }
+        .padding(.top, 14)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { Rule(weight: heavy ? 3 : 1) }
+    }
+}
+
+/// A name and its value on one line.
+struct SettingsRow: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label)
+                .font(.display(17))
+                .foregroundStyle(Color.ink)
+            Spacer(minLength: 8)
+            Text(value)
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(Color.ink2)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A few choices side by side, the chosen one underlined: Automatic, Always, Off.
+private struct Choices<Option: Identifiable & Hashable>: View {
+    let options: [Option]
+    let title: KeyPath<Option, String>
+    @Binding var selection: Option
+
+    var body: some View {
+        HStack(spacing: 22) {
+            ForEach(options) { option in
+                Button { selection = option } label: {
+                    Text(option[keyPath: title])
+                        .font(.display(17, selection == option ? .medium : .regular))
+                        .foregroundStyle(selection == option ? Color.ink : Color.ink2)
+                        .frame(minHeight: 44)
+                        .overlay(alignment: .bottom) {
+                            Rule(weight: 2, color: selection == option ? .accent : .clear).padding(.bottom, 6)
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selection == option ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// Lays its views out like words in a paragraph: left to right, onto the next line when one is full.
+private struct Flow: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let rows = arrange(subviews, in: width)
+        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: rows.last.map { $0.y + $0.height } ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for row in arrange(subviews, in: bounds.width) {
+            for item in row.items {
+                subviews[item.index].place(at: CGPoint(x: bounds.minX + item.x, y: bounds.minY + row.y), proposal: .unspecified)
+            }
+        }
+    }
+
+    private struct Row {
+        var y: CGFloat
+        var height: CGFloat = 0
+        var width: CGFloat = 0
+        var items: [(index: Int, x: CGFloat)] = []
+    }
+
+    private func arrange(_ subviews: Subviews, in width: CGFloat) -> [Row] {
+        var rows = [Row(y: 0)]
+        for (index, view) in subviews.enumerated() {
+            let size = view.sizeThatFits(.unspecified)
+            var row = rows[rows.count - 1]
+            if !row.items.isEmpty && row.width + spacing + size.width > width {
+                rows.append(Row(y: row.y + row.height + spacing))
+                row = rows[rows.count - 1]
+            }
+            let x = row.items.isEmpty ? 0 : row.width + spacing
+            row.items.append((index, x))
+            row.width = x + size.width
+            row.height = max(row.height, size.height)
+            rows[rows.count - 1] = row
+        }
+        return rows
     }
 }
 
@@ -1110,10 +1221,11 @@ struct SummaryModelRow: View {
     var body: some View {
         if !SummaryWriter.available {
             Text("Not available in this build")
+                .font(.display(17, .regular, italic: true))
                 .foregroundStyle(Color.ink2)
         } else {
             if let model = summaries.modelInUse, summaries.modelReady {
-                LabeledContent("Model in use", value: model == .builtIn ? "Apple Intelligence" : "Gemma 4")
+                SettingsRow(label: "Model in use", value: model == .builtIn ? "Apple Intelligence" : "Gemma 4")
             }
             if let problem = OnDeviceModels.builtInProblem {
                 Text(problem)
@@ -1121,29 +1233,43 @@ struct SummaryModelRow: View {
                     .foregroundStyle(Color.ink2)
             }
             if OnDeviceModels.builtInAvailable && summaries.fileModelPresent {
-                Picker("Use first", selection: $preference) {
-                    Text("Gemma 4").tag("file")
-                    Text("Apple Intelligence").tag("apple")
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Use first")
+                        .font(.display(17))
+                        .foregroundStyle(Color.ink)
+                    Spacer(minLength: 8)
+                    Picker("Use first", selection: $preference) {
+                        Text("Gemma 4").tag("file")
+                        Text("Apple Intelligence").tag("apple")
+                    }
+                    .labelsHidden()
+                    .tint(.accent)
                 }
                 .onChange(of: preference) { _ in summaries.refresh() }
                 .onAppear { if preference != "apple" { preference = "file" } }
             }
             if OnDeviceModels.fileCompiled && !summaries.fileModelPresent {
                 if let fraction = summaries.downloading {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline) {
                             Text("Downloading… \(Int(fraction * 100))%")
+                                .font(.display(17))
+                                .foregroundStyle(Color.ink)
                             Spacer()
                             Button("Cancel") { summaries.cancelDownload() }
-                                .buttonStyle(.borderless)
+                                .font(.display(17, .regular, italic: true))
+                                .foregroundStyle(Color.accent)
+                                .buttonStyle(.plain)
                         }
                         ProgressView(value: fraction)
+                            .tint(.ink)
                         Text("Keep the app open.")
                             .font(.footnote)
                             .foregroundStyle(Color.ink2)
                     }
                 } else {
                     Button("Download Gemma 4 (\(SummaryWriter.modelSize))") { summaries.downloadModel() }
+                        .buttonStyle(InkButton())
                 }
             }
         }

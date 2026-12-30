@@ -166,10 +166,17 @@ struct AskView: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Ask")
+                            .font(.display(48, .regular, italic: true))
+                            .tracking(-1)
+                            .foregroundStyle(Color.ink)
+                            .accessibilityAddTraits(.isHeader)
+                        Rule(weight: 3).padding(.top, 6)
+                        Rule().padding(.top, 3)
                         Text(scope.map { "About “\($0)”" } ?? "Across your \(sessions.count) recordings")
-                            .font(.footnote)
-                            .foregroundStyle(Color.ink3)
+                            .eyebrow()
+                            .padding(.vertical, 10)
                         if ask.turns.isEmpty {
                             intro
                         }
@@ -181,8 +188,8 @@ struct AskView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 16)
                 }
                 .onChange(of: ask.turns) { turns in
                     if let last = turns.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
@@ -190,14 +197,19 @@ struct AskView: View {
             }
             .background(Color.paper.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) { bar }
-            .navigationTitle("Ask")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.paper, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
+                        .font(.display(18, .regular, italic: true))
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if !ask.turns.isEmpty { Button("Clear") { ask.clear() } }
+                    if !ask.turns.isEmpty {
+                        Button("Clear") { ask.clear() }
+                            .font(.display(18, .regular, italic: true))
+                    }
                 }
             }
             .onAppear {
@@ -214,31 +226,43 @@ struct AskView: View {
     }
 
     private var intro: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             Text("Ask anything about what was said.")
-                .font(.system(.title3, design: .serif).weight(.semibold))
+                .font(.display(24, .medium))
                 .foregroundStyle(Color.ink)
+                .padding(.top, 14)
             Text("The answer is generated on this phone from your transcripts and summaries, and points at the lines it came from. Check anything important against the recording.")
                 .font(.subheadline)
+                .lineSpacing(3)
                 .foregroundStyle(Color.ink2)
+                .padding(.top, 8)
+                .padding(.bottom, 18)
             ForEach(suggestions, id: \.self) { text in
                 Button {
                     question = ""
                     typing = false
                     ask.ask(text, about: sessions)
                 } label: {
-                    Text(text)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.ink)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(Color.card, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.hairline))
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(text)
+                            .font(.display(18, .regular, italic: true))
+                            .foregroundStyle(Color.ink)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 8)
+                        Image(systemName: "arrow.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color.accent)
+                    }
+                    .padding(.vertical, 14)
+                    .frame(minHeight: 44)
+                    .overlay(alignment: .top) { Rule(color: .hairline) }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(ask.blocked(recording: recorder.isActive) != nil)
             }
         }
+        .overlay(alignment: .top) { Rule(color: .hairline) }
     }
 
     private var bar: some View {
@@ -246,37 +270,50 @@ struct AskView: View {
         return VStack(alignment: .leading, spacing: 6) {
             if let blocked {
                 Text(blocked)
-                    .font(.footnote)
+                    .font(.display(15, .regular, italic: true))
                     .foregroundStyle(Color.ink2)
             }
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 12) {
                 TextField("Ask about what was said", text: $question, axis: .vertical)
+                    .font(.display(18))
                     .lineLimit(1...4)
                     .focused($typing)
                     .submitLabel(.send)
                     .onSubmit(send)
-                    .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .background(Color.paper, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.hairline))
+                    .overlay(alignment: .bottom) { Rule() }
                 if ask.running {
                     Button { ask.stop() } label: {
-                        Image(systemName: "stop.circle.fill").font(.system(size: 32))
+                        ZStack {
+                            Circle().strokeBorder(Color.ink, lineWidth: 2)
+                            RoundedRectangle(cornerRadius: 3).fill(Color.ink).frame(width: 14, height: 14)
+                        }
+                        .frame(width: 44, height: 44)
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("Stop")
                 } else {
+                    let empty = blocked != nil || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     Button(action: send) {
-                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
+                        ZStack {
+                            Circle().fill(empty ? Color.hairline : Color.ink)
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(Color.paper)
+                        }
+                        .frame(width: 44, height: 44)
                     }
-                    .disabled(blocked != nil || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .buttonStyle(.plain)
+                    .disabled(empty)
                     .accessibilityLabel("Ask")
                 }
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-        .background(Color.card)
-        .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 1) }
+        .padding(.horizontal, 22)
+        .padding(.top, 12)
+        .padding(.bottom, 10)
+        .background(Color.paper)
+        .overlay(alignment: .top) { Rule().padding(.horizontal, 22) }
     }
 
     private func send() {
@@ -294,60 +331,64 @@ private struct TurnView: View {
     let open: ((String) -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
+            // the question as a heading, the answer under it as running text: a column of questions and answers
             Text(turn.question)
-                .font(.system(.headline, design: .serif))
+                .font(.display(22, .medium))
                 .foregroundStyle(Color.ink)
+                .padding(.top, 16)
             let text = turn.answer?.text ?? turn.draft
-            VStack(alignment: .leading, spacing: 12) {
-                if working && text.isEmpty {
-                    WaveToLines(progress: nil, height: 44)
-                    Text("Reading your recordings")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(Color.ink2)
-                }
-                if !text.isEmpty {
-                    Text(Self.tidy(text))
-                        .font(.reading)
-                        .lineSpacing(4)
-                        .foregroundStyle(Color.ink)
-                        .textSelection(.enabled)
-                }
-                if let problem = turn.problem {
-                    Text(problem)
-                        .font(.subheadline)
-                        .foregroundStyle(Color.ink2)
-                }
-                if let sources = turn.answer?.sources, !sources.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("From").eyebrow()
-                        ForEach(sources) { source in
-                            Button {
-                                open?(source.session)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(source.title) · \(SessionDetailView.clock.string(from: source.time))")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(open == nil ? Color.ink2 : Color.accent)
-                                    Text(source.text)
-                                        .font(.footnote)
-                                        .foregroundStyle(Color.ink2)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(open == nil)
-                        }
-                    }
-                    .padding(.top, 2)
-                }
+            if working && text.isEmpty {
+                WaveToLines(progress: nil, height: 44)
+                Text("Reading your recordings")
+                    .font(.display(17, .regular, italic: true))
+                    .foregroundStyle(Color.ink2)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.hairline))
+            if !text.isEmpty {
+                Text(Self.tidy(text))
+                    .font(.reading)
+                    .lineSpacing(5)
+                    .foregroundStyle(Color.ink)
+                    .textSelection(.enabled)
+            }
+            if let problem = turn.problem {
+                Text(problem)
+                    .font(.display(17, .regular, italic: true))
+                    .foregroundStyle(Color.ink2)
+            }
+            if let sources = turn.answer?.sources, !sources.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("From")
+                        .font(.display(17, .regular, italic: true))
+                        .foregroundStyle(Color.ink2)
+                    ForEach(sources) { source in
+                        Button {
+                            open?(source.session)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("\(source.title) · \(SessionDetailView.clock.string(from: source.time))")
+                                    .eyebrow(open == nil ? .ink2 : .accent)
+                                    .multilineTextAlignment(.leading)
+                                Text(source.text)
+                                    .font(.subheadline)
+                                    .foregroundStyle(Color.ink2)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(open == nil)
+                    }
+                }
+                .padding(.top, 12)
+                .overlay(alignment: .top) { Rule(color: .hairline) }
+            }
         }
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { Rule() }
     }
 
     /// The model's list marks and emphasis, as plain text.
