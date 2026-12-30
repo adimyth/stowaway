@@ -4,6 +4,8 @@
 
 ![Stowaway: the list of recordings, recording, a summary, and an answer from Ask](docs/images/hero.png)
 
+[Watch the 78-second demo](Design/demo/stowaway-demo.mp4)
+
 - **Records with the screen locked**, all day if you want.
 - **Transcribes on the phone** in 26 languages, including Hindi mixed with English.
 - **Tells the voices apart** and labels each line.
