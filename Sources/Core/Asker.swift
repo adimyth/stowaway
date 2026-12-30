@@ -42,8 +42,10 @@ enum Asker {
         You answer questions about the user's own recorded conversations, from machine transcripts that contain \
         recognition mistakes and may mix English and Hindi. "Me" is the user. Use only what is given below; if the \
         answer is not there, say that it does not come up in the recordings. Never invent names, numbers or decisions. \
-        Answer in plain English, in a few sentences or a short list, and name the recording and the time that support \
-        each point. Today is \(f.string(from: today)).
+        Answer in plain English, in a few sentences or a short list. Begin each point with the fact itself, never \
+        with where it comes from. End each point with the time it was said, in brackets, like (19:32). Put the \
+        recording's name in the brackets too only when the answer draws on more than one recording; otherwise do \
+        not mention the recording's name or the date at all. Today is \(f.string(from: today)).
         """
     }
 
