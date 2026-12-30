@@ -31,7 +31,7 @@ final class DemoDriver: XCTestCase {
     }
 
     func testBrowse() {
-        let app = launch(["-nowIs", "2026-12-30T19:36:00"])
+        let app = launch(["-nowIs", "2026-12-30T20:20:00"])
         pause(3.0)
         text(app, "Corporate Communication").tap()
         pause(3.5)
@@ -48,14 +48,14 @@ final class DemoDriver: XCTestCase {
     }
 
     func testAsk() {
-        let app = launch(["-nowIs", "2026-12-30T19:37:00", "-demoAsk"])
+        let app = launch(["-nowIs", "2026-12-30T20:21:00", "-demoAsk"])
         pause(2.5)
         app.buttons["Ask"].firstMatch.tap()
         pause(12.0)
     }
 
     func testLanguages() {
-        let app = launch(["-nowIs", "2026-12-30T19:38:00"])
+        let app = launch(["-nowIs", "2026-12-30T20:22:00"])
         pause(2.5)
         app.buttons["Settings"].tap()
         pause(2.5)
