@@ -72,6 +72,9 @@ On phones with Apple Intelligence, the model built into iOS generates summaries 
 | | |
 | --- | --- |
 | Battery while recording | 2 to 5% an hour |
+| Processor while recording, screen locked | about 17% of one core |
+| Memory while recording | about 235 MB |
+| Memory while labelling speakers or generating a summary | up to 440 MB |
 | Audio saved | about 14 MB an hour |
 | Summary of a 45-minute recording | 32 seconds |
 | Summary of a 74-minute recording | 36 seconds |
