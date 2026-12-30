@@ -325,12 +325,28 @@ private struct HomeBar: View {
     }()
 }
 
-/// Which day counts as today. In the simulator `-daysAgo 1` moves it back, for screenshots of older recordings.
+/// Which day counts as today. In the simulator `-daysAgo 1` moves it back and `-nowIs 2026-12-30T18:17:00` sets
+/// the clock the screens show, for screenshots and demos of older recordings.
 enum Today {
     static let shift: TimeInterval = {
         #if targetEnvironment(simulator)
         let args = ProcessInfo.processInfo.arguments
         if let i = args.firstIndex(of: "-daysAgo"), args.count > i + 1, let days = Double(args[i + 1]) { return -days * 86400 }
+        if let i = args.firstIndex(of: "-nowIs"), args.count > i + 1 {
+            let f = DateFormatter()
+            f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+            if let date = f.date(from: args[i + 1]) { return date.timeIntervalSinceNow }
+        }
+        #endif
+        return 0
+    }()
+
+    /// In the simulator `-stageElapsed 4560` shows a recording as that many seconds further on than it is, to
+    /// re-enact a long recording in a demo. Only what the screen displays changes.
+    static let staged: TimeInterval = {
+        #if targetEnvironment(simulator)
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-stageElapsed"), args.count > i + 1, let seconds = Double(args[i + 1]) { return seconds }
         #endif
         return 0
     }()
@@ -684,7 +700,7 @@ private struct RecordDock: View {
                             .foregroundStyle(Color.ink)
                         if let start = recorder.startedAt {
                             TimelineView(.periodic(from: start, by: 1)) { context in
-                                Text(formatDuration(context.date.timeIntervalSince(start)))
+                                Text(formatDuration(context.date.timeIntervalSince(start) + Today.staged))
                                     .font(.subheadline.monospacedDigit())
                                     .foregroundStyle(Color.ink2)
                             }
@@ -800,7 +816,7 @@ private struct RecordingView: View {
                         .font(.display(17, .regular, italic: true))
                         .foregroundStyle(Color.emberInk)
                 } else if let start = recorder.startedAt {
-                    Text("since \(DateFormatter.localizedString(from: start, dateStyle: .none, timeStyle: .short))")
+                    Text("since \(DateFormatter.localizedString(from: start.addingTimeInterval(Today.shift - Today.staged), dateStyle: .none, timeStyle: .short))")
                         .font(.display(17, .regular, italic: true))
                         .foregroundStyle(Color.ink2)
                 }
@@ -875,7 +891,7 @@ private struct RecordingView: View {
     private var clock: some View {
         if let start = recorder.startedAt {
             TimelineView(.periodic(from: start, by: 1)) { context in
-                Text(formatDuration(context.date.timeIntervalSince(start)))
+                Text(formatDuration(context.date.timeIntervalSince(start) + Today.staged))
                     .font(.display(84, .light).monospacedDigit())
                     .tracking(-2)
                     .foregroundStyle(Color.ink)

@@ -1,0 +1,27 @@
+# The app plus a UI-test target that drives it for the demo clip. Generate with:
+#   xcodegen generate --spec project-demo.yml
+include:
+  - project.yml
+targets:
+  DemoDriver:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - Design/demo/driver
+    dependencies:
+      - target: ExpoScribe
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.stowaway.demodriver
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ExpoScribe
+schemes:
+  Demo:
+    build:
+      targets:
+        ExpoScribe: all
+        DemoDriver: [test]
+    test:
+      targets:
+        - DemoDriver

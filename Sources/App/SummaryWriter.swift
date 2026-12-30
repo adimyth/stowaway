@@ -21,6 +21,9 @@ final class SummaryWriter: NSObject, ObservableObject, URLSessionDownloadDelegat
     /// 0...1 while the model is being downloaded.
     @Published private(set) var downloading: Double?
     @Published private(set) var modelReady = false
+    /// Simulator demos only: the recording whose voices are shown as being told apart.
+    @Published private(set) var demoVoices: String?
+    private var demoPlayed = false
 
     /// Whether this build can run a model at all (the simulator build cannot).
     static var available: Bool { OnDeviceModels.fileCompiled || OnDeviceModels.builtInCompiled }
@@ -266,11 +269,28 @@ final class SummaryWriter: NSObject, ObservableObject, URLSessionDownloadDelegat
 
     #if targetEnvironment(simulator)
     /// The simulator cannot run the model: this plays a summary arriving, to look at the screen.
+    /// A summary the recording already has is set aside while its arrival is played, and put back at the end.
     func demo(for session: SessionInfo, text: String) {
+        // once: the page that asks for it appears again when the list behind it reloads
+        guard running == nil, !demoPlayed else { return }
+        demoPlayed = true
+        let real = session.url.appendingPathComponent("summary.json")
+        let held = session.url.appendingPathComponent("summary.held.json")
+        if FileManager.default.fileExists(atPath: real.path) {
+            try? FileManager.default.removeItem(at: held)
+            try? FileManager.default.moveItem(at: real, to: held)
+        }
         running = session.name
+        demoVoices = session.name
         progress = 0
         draft = nil
         Task { @MainActor in
+            for step in 0...24 {
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                progress = Double(step) / 24
+            }
+            demoVoices = nil
+            progress = 0
             for step in 0...60 {
                 try? await Task.sleep(nanoseconds: 150_000_000)
                 progress = Double(step) / 60
@@ -279,8 +299,10 @@ final class SummaryWriter: NSObject, ObservableObject, URLSessionDownloadDelegat
                     draft = SummaryPrompt.parse(shown)
                 }
             }
+            if FileManager.default.fileExists(atPath: held.path) { try? FileManager.default.moveItem(at: held, to: real) }
             running = nil
             draft = nil
+            finished += 1
         }
     }
     #endif

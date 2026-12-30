@@ -11,6 +11,9 @@ struct ExpoScribeApp: App {
 
     init() {
         Palette.applyChrome()
+        #if targetEnvironment(simulator)
+        TouchDots.installIfAsked()
+        #endif
     }
 
     var body: some Scene {

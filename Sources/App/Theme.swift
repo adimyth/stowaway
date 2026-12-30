@@ -274,6 +274,7 @@ struct WorkCard: View {
 func workStatus(for name: String, later: LaterTranscriber, tagger: SpeakerTagger, summaries: SummaryWriter) -> WorkStatus? {
     if later.running == name { return WorkStatus(stage: .transcript, progress: later.progress) }
     if tagger.running == name { return WorkStatus(stage: .voices, progress: tagger.progress) }
+    if summaries.demoVoices == name { return WorkStatus(stage: .voices, progress: summaries.progress) }
     if summaries.running == name { return WorkStatus(stage: .summary, progress: summaries.progress) }
     return nil
 }
