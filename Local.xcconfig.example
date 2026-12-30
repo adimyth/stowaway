@@ -1,0 +1,5 @@
+// Copy this file to Local.xcconfig and fill in your own values.
+// DEVELOPMENT_TEAM: your Apple team id (Xcode > Settings > Accounts > your team; a free Apple Account works).
+// PRODUCT_BUNDLE_IDENTIFIER: any identifier nobody else uses, for example com.yourname.stowaway.
+DEVELOPMENT_TEAM = XXXXXXXXXX
+PRODUCT_BUNDLE_IDENTIFIER = com.example.stowaway
