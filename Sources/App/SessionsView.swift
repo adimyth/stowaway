@@ -36,6 +36,11 @@ struct SessionDetailView: View {
     @State private var exported: ExportedFile?
     @State private var renaming: SessionInfo?
     @State private var name = ""
+    /// Read from the disk once by `load`, not on every redraw: a long recording's page is redrawn several times a
+    /// second while its summary arrives.
+    @State private var audioBytes: Int64 = 0
+    @State private var started: Date?
+    @State private var files: [URL] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -132,7 +137,7 @@ struct SessionDetailView: View {
                     } label: {
                         Label("Copy transcript", systemImage: "doc.on.doc")
                     }
-                    ShareLink(items: allFiles()) {
+                    ShareLink(items: isLive ? allFiles() : files) {
                         Label("Send audio and transcript", systemImage: "waveform")
                     }
                     if summary != nil && SummaryWriter.available && summaries.modelReady && summaries.running == nil && !isLive {
@@ -185,7 +190,7 @@ struct SessionDetailView: View {
             if ProcessInfo.processInfo.arguments.contains("-showTranscript") { tab = .transcript }
             #if targetEnvironment(simulator)
             if ProcessInfo.processInfo.arguments.contains("-demoSummary") {
-                summaries.demo(for: session, text: """
+                var text = """
                 TITLE: Pump supplier pricing and delivery
                 SUMMARY: A supplier of industrial pumps and valves explained their range and asked about order sizes. They can ship five hundred units to Mumbai within three weeks. Pricing depends on the quantity ordered.
                 KEY POINTS:
@@ -194,7 +199,14 @@ struct SessionDetailView: View {
                 - The supplier also makes machine parts
                 TO-DOS:
                 - Me: send the quantity needed for a quote
-                """)
+                """
+                // a recording that has its summary shows that one arriving
+                if let stored = SummaryStore.read(in: session.url), !stored.summary.isEmpty {
+                    text = "TITLE: \(stored.title)\nSUMMARY: \(stored.summary)\nKEY POINTS:\n"
+                        + stored.points.map { "- \($0)\n" }.joined() + "TO-DOS:\n" + stored.todos.map { "- \($0)\n" }.joined()
+                }
+                summaries.demo(for: session, text: text)
+                load()
             }
             #endif
             ensure()
@@ -281,8 +293,9 @@ struct SessionDetailView: View {
 
     /// "Wed 30 Dec · 15:34 · 43 min · 3 voices", over the title.
     private var subtitle: String {
-        var parts = [formatLength(Double(SessionFiles.audioBytes(of: session)) / 4000)]
-        if let date = SessionReader.startDate(of: session) {
+        // a recording still being made grows, so that one is measured each time
+        var parts = [formatLength(Double(isLive ? SessionFiles.audioBytes(of: session) : audioBytes) / 4000)]
+        if let date = started {
             let f = DateFormatter()
             f.dateFormat = "EEE d MMM"
             parts.insert(DateFormatter.localizedString(from: date, dateStyle: .none, timeStyle: .short), at: 0)
@@ -319,7 +332,10 @@ struct SessionDetailView: View {
     }
 
     private func load() {
-        name = SessionTitle.title(of: session, start: SessionReader.startDate(of: session))
+        started = SessionReader.startDate(of: session)
+        audioBytes = SessionFiles.audioBytes(of: session)
+        files = allFiles()
+        name = SessionTitle.title(of: session, start: started)
         summary = SummaryStore.read(in: session.url)
         speakers = [:]
         voices = [:]

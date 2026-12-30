@@ -422,7 +422,9 @@ final class Recorder: ObservableObject {
     // MARK: - Sessions
 
     func refreshSessions() {
-        sessions = SessionFiles.list()
+        // only when something changed: publishing the same list again redraws every screen that shows it
+        let found = SessionFiles.list()
+        if found != sessions { sessions = found }
     }
 
     func delete(_ session: SessionInfo) {
