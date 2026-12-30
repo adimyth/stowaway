@@ -49,6 +49,8 @@ targets:
             CFBundleIconFiles: [AppIcon60x60]
             UIPrerenderedIcon: false
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # Fraunces (SIL Open Font License), the display serif; the files are in Resources.
+        UIAppFonts: [Fraunces.ttf, Fraunces-Italic.ttf]
         ITSAppUsesNonExemptEncryption: false
     # Your own signing team and bundle identifier live in Local.xcconfig, which is not in the repository:
     # copy Local.xcconfig.example to Local.xcconfig and fill it in.

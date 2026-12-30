@@ -105,7 +105,7 @@ The recording's title in the list is the one typed by hand (swipe or long-press 
 | `Sources/App/TranscriptExport.swift` | Export to PDF and plain text. |
 | `Sources/Core/Summarizer.swift` | The prompt, the reading of the model's answer, and the llama.cpp calls (compiled only where the `llama` framework is present: phone builds and the Mac test). |
 | `Sources/App/SummaryWriter.swift` | Model download, running summaries, the crash guard and `summary.log`. |
-| `Sources/App/Theme.swift` | Colours, recording titles. |
+| `Sources/App/Theme.swift` | The Paper look: colours (one accent in `Palette`), the Fraunces typeface, printed rules; recording titles. |
 | `Sources/App/SpeakerTagger.swift` | Who spoke when (FluidAudio), the owner's voice, speaker labels, and a recording's audio as one wave file. |
 | `Sources/App/LaterTranscriber.swift` | Transcribes saved audio after the fact (battery saver, Transcribe again). |
 | `Design/` | Icon candidates (`icons/`, drawn by `make_icons.swift`) and screenshots. |
@@ -141,4 +141,4 @@ swiftc -O -F $F -framework llama -Xlinker -rpath -Xlinker $F Sources/Core/Summar
 
 ## Licences
 
-The app's own code is under the Apache License 2.0 (see [LICENSE](LICENSE)). It builds on TinyASR and its models (Telegram, Apache 2.0), llama.cpp (MIT), Gemma 4 (Google, Apache 2.0; downloaded by the user, not included), FluidAudio (Apache 2.0) and the pyannote speaker-diarization-community-1 and WeSpeaker voice models (CC BY 4.0).
+The app's own code is under the Apache License 2.0 (see [LICENSE](LICENSE)). It builds on TinyASR and its models (Telegram, Apache 2.0), llama.cpp (MIT), Gemma 4 (Google, Apache 2.0; downloaded by the user, not included), FluidAudio (Apache 2.0) and the pyannote speaker-diarization-community-1 and WeSpeaker voice models (CC BY 4.0). The display typeface is Fraunces (SIL Open Font License 1.1, `Resources/Fraunces-OFL.txt`).

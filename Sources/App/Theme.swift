@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 import UIKit
 
@@ -43,23 +44,47 @@ enum Palette {
     }
 }
 
-/// The typefaces. Display is a serif with an italic (titles, the masthead, labels that speak); everything
-/// small and functional is the system's sans. A bundled family named here is used when the app has it.
+/// The typefaces. Display is Fraunces, a serif with a lively italic (titles, the masthead, what is read, labels
+/// that speak); everything small and functional is the system's sans. Without the font files the system's
+/// serif stands in.
 enum Typeface {
-    /// A serif family bundled with the app, or nil for the system's serif.
-    static let bundledDisplay: String? = {
-        let family = "Fraunces"
-        return UIFont.fontNames(forFamilyName: family).isEmpty ? nil : family
-    }()
+    private static let hasFraunces = !UIFont.fontNames(forFamilyName: "Fraunces").isEmpty
+
+    /// Fraunces is one variable font per slant. Its axes, by their four-letter tags as numbers.
+    private enum Axis {
+        static let weight = 0x7767_6874   // wght
+        static let opticalSize = 0x6F70_737A   // opsz
+        static let softness = 0x534F_4654   // SOFT
+        static let wonky = 0x574F_4E4B   // WONK
+    }
 
     static func display(_ size: CGFloat, _ weight: UIFont.Weight = .regular, italic: Bool = false) -> UIFont {
-        var descriptor: UIFontDescriptor
-        if let family = bundledDisplay {
-            descriptor = UIFontDescriptor(fontAttributes: [.family: family, .traits: [UIFontDescriptor.TraitKey.weight: weight]])
-        } else {
-            let base = UIFont.systemFont(ofSize: size, weight: weight).fontDescriptor
-            descriptor = base.withDesign(.serif) ?? base
+        guard hasFraunces else { return system(size, weight, italic: italic) }
+        let heaviness: CGFloat
+        switch weight {
+        case .light, .thin, .ultraLight: heaviness = 300
+        case .medium: heaviness = 500
+        case .semibold: heaviness = 600
+        case .bold, .heavy, .black: heaviness = 700
+        default: heaviness = 400
         }
+        // the optical size follows the point size, as a browser does: finer details when set large
+        let axes: [NSNumber: NSNumber] = [
+            NSNumber(value: Axis.weight): NSNumber(value: Double(heaviness)),
+            NSNumber(value: Axis.opticalSize): NSNumber(value: Double(min(144, max(9, size)))),
+            NSNumber(value: Axis.softness): 0,
+            NSNumber(value: Axis.wonky): 0,
+        ]
+        let descriptor = UIFontDescriptor(fontAttributes: [
+            .name: italic ? "Fraunces-Italic" : "Fraunces-Regular",
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): axes,
+        ])
+        return UIFont(descriptor: descriptor, size: size)
+    }
+
+    private static func system(_ size: CGFloat, _ weight: UIFont.Weight, italic: Bool) -> UIFont {
+        let base = UIFont.systemFont(ofSize: size, weight: weight).fontDescriptor
+        var descriptor = base.withDesign(.serif) ?? base
         if italic, let slanted = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(.traitItalic)) {
             descriptor = slanted
         }
@@ -105,6 +130,21 @@ extension View {
             .tracking(1.5)
             .textCase(.uppercase)
             .foregroundStyle(color)
+    }
+}
+
+/// The one solid button: ink on paper, for the single thing a page asks you to do.
+struct InkButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.paper)
+            .padding(.horizontal, 18)
+            .frame(minHeight: 44)
+            .background(enabled ? Color.ink : Color.ink3, in: RoundedRectangle(cornerRadius: 4))
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
