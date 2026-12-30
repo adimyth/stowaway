@@ -328,7 +328,7 @@ private struct TurnView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("\(source.title) · \(SessionDetailView.clock.string(from: source.time))")
                                         .font(.caption.weight(.semibold))
-                                        .foregroundStyle(open == nil ? Color.ink2 : Color.ember)
+                                        .foregroundStyle(open == nil ? Color.ink2 : Color.accent)
                                     Text(source.text)
                                         .font(.footnote)
                                         .foregroundStyle(Color.ink2)

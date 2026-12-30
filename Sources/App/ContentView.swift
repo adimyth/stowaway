@@ -22,9 +22,6 @@ struct ContentView: View {
     @State private var showRecording = false
     @State private var showSettings = false
     @State private var showAsk = false
-    /// A question typed into the search field, handed to Ask.
-    @State private var askFirst: String?
-    @State private var query = ""
     /// The session being recorded, to open it when the recording ends.
     @State private var liveSessionName: String?
     /// Recordings whose transcript was already attempted this run, so a failure is not retried forever.
@@ -32,30 +29,20 @@ struct ContentView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            HomeList(library: library, query: query, liveName: recorder.currentSessionName, ask: { askFirst = $0; showAsk = true },
+            HomeList(library: library, liveName: recorder.currentSessionName,
                      open: { path = [$0] }, reload: { library.load(recorder.sessions) })
-                .navigationTitle(AppInfo.name)
-                .toolbarBackground(Color.paper, for: .navigationBar)
+                // the page has its own masthead; the title is only what the way back is called
+                .navigationTitle("Recordings")
+                .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: SessionInfo.self) { session in
                     // its own identity: going from one recording straight to another must not keep the first one's text
                     SessionDetailView(session: session).id(session.name)
                 }
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button("Ask") { askFirst = nil; showAsk = true }
-                            .fontWeight(.semibold)
-                            .disabled(recorder.sessions.isEmpty)
-                            .accessibilityHint("Ask a question about your recordings")
-                    }
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button { showSettings = true } label: {
-                            Image(systemName: "slider.horizontal.3")
-                        }
-                        .accessibilityLabel("Settings")
-                    }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    HomeBar(canAsk: !recorder.sessions.isEmpty, ask: { showAsk = true }, settings: { showSettings = true })
                 }
                 .sheet(isPresented: $showAsk) {
-                    AskView(sessions: recorder.sessions, scope: nil, first: askFirst) { name in
+                    AskView(sessions: recorder.sessions, scope: nil) { name in
                         if let session = recorder.sessions.first(where: { $0.name == name }) { path = [session] }
                     }
                 }
@@ -65,12 +52,12 @@ struct ContentView: View {
                     }
                 }
         }
-        .tint(.ember)
+        .tint(.accent)
         .preferredColorScheme(appearance.scheme)
         .fullScreenCover(isPresented: $showRecording) {
             RecordingView()
                 .environmentObject(recorder)
-                .tint(.ember)
+                .tint(.accent)
                 .preferredColorScheme(appearance.scheme)
         }
         .sheet(isPresented: $showSettings) {
@@ -78,7 +65,7 @@ struct ContentView: View {
                 .environmentObject(recorder)
                 .environmentObject(summaries)
                 .environmentObject(tagger)
-                .tint(.ember)
+                .tint(.accent)
                 .preferredColorScheme(appearance.scheme)
         }
         .alert("Transcription", isPresented: Binding(
@@ -246,10 +233,8 @@ struct SessionSummary: Identifiable, Equatable {
     let start: Date?
     let duration: TimeInterval
     let sentences: Int
+    /// The first words said.
     let preview: String
-    /// Everything said, lowercased, for search.
-    let text: String
-    let original: String
     /// Recorded in battery saver and not transcribed yet.
     let pending: Bool
     /// The written summary, when there is one.
@@ -287,8 +272,6 @@ final class Library: ObservableObject {
             duration: duration,
             sentences: spoken.count,
             preview: String(all.prefix(160)),
-            text: all.lowercased(),
-            original: all,
             pending: Untranscribed.exists(in: session.url),
             summary: SummaryStore.read(in: session.url)?.summary ?? "")
     }
@@ -296,85 +279,125 @@ final class Library: ObservableObject {
 
 // MARK: - Home
 
-extension HomeList {
-    /// The recordings that have the typed words, in any order and with little words ("whom", "did", "the") left
-    /// out; the exact phrase still counts. `needle` is what a row shows the surroundings of.
-    static func search(_ typed: String, in all: [SessionSummary]) -> (shown: [SessionSummary], needle: String) {
-        guard !typed.isEmpty else { return (all, "") }
-        let phrase = all.filter { $0.text.contains(typed) || $0.title.lowercased().contains(typed) }
-        if !phrase.isEmpty { return (phrase, typed) }
-        let terms = Asker.terms(of: typed)
-        guard !terms.isEmpty else { return ([], typed) }
-        func has(_ s: SessionSummary, _ term: String) -> Bool { s.text.contains(term) || s.title.lowercased().contains(term) }
-        // every word; failing that, the recordings with the most of them
-        let every = all.filter { s in terms.allSatisfy { has(s, $0) } }
-        if !every.isEmpty {
-            let rarest = terms.min { a, b in all.filter { has($0, a) }.count < all.filter { has($0, b) }.count } ?? terms[0]
-            return (every, rarest)
+/// Across the top of the home page: the date, Ask and Settings.
+private struct HomeBar: View {
+    let canAsk: Bool
+    let ask: () -> Void
+    let settings: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            TimelineView(.everyMinute) { context in
+                Text(Self.format.string(from: context.date))
+                    .eyebrow()
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button(action: ask) {
+                Text("Ask")
+                    .font(.display(18, .regular, italic: true))
+                    .foregroundStyle(canAsk ? Color.accent : Color.ink3)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .padding(.horizontal, 6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canAsk)
+            .accessibilityHint("Ask a question about your recordings")
+            Button(action: settings) {
+                Image(systemName: "slider.horizontal.3")
+                    .foregroundStyle(Color.ink)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
         }
-        let counted = all.map { s in (s, terms.filter { has(s, $0) }.count) }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
-        guard let best = counted.first?.1 else { return ([], typed) }
-        let some = counted.filter { $0.1 == best }.map(\.0)
-        let word = terms.first { t in some.contains { has($0, t) } } ?? terms[0]
-        return (some, word)
+        .padding(.leading, 22)
+        .padding(.trailing, 10)
+        .background(Color.paper.ignoresSafeArea(edges: .top))
+    }
+
+    private static let format: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "EEEE d MMMM"
+        return f
+    }()
+}
+
+/// The top of the page, like a newspaper's: the name, a double rule, and what today holds.
+private struct Masthead: View {
+    let summaries: [SessionSummary]
+
+    var body: some View {
+        let today = summaries.filter { $0.start.map(Calendar.current.isDateInToday) ?? false }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(AppInfo.name)
+                .font(.display(58, .regular, italic: true))
+                .tracking(-1.5)
+                .foregroundStyle(Color.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+            Rule(weight: 3).padding(.top, 8)
+            Rule().padding(.top, 3)
+            HStack {
+                Text(today.isEmpty ? "Nothing recorded today" : today.count == 1 ? "1 recording today" : "\(today.count) recordings today")
+                Spacer()
+                if !today.isEmpty {
+                    Text(formatLength(today.reduce(0) { $0 + $1.duration }))
+                }
+            }
+            .font(.footnote)
+            .foregroundStyle(Color.ink2)
+            .padding(.vertical, 8)
+        }
+        .padding(.top, 2)
     }
 }
 
 private struct HomeList: View {
     @ObservedObject var library: Library
-    let query: String
     let liveName: String?
-    let ask: (String) -> Void
     let open: (SessionInfo) -> Void
     let reload: () -> Void
     @EnvironmentObject private var recorder: Recorder
     @State private var renaming: SessionInfo?
 
     var body: some View {
-        let typed = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let found = Self.search(typed, in: library.summaries)
-        let shown = found.shown
-        let needle = found.needle
+        let groups = days(of: library.summaries)
         return ScrollViewReader { proxy in
         List {
+            Masthead(summaries: library.summaries)
+                .plainRow()
             if library.summaries.isEmpty {
                 EmptyLibrary()
                     .plainRow()
-            } else if !typed.isEmpty {
-                // search finds words; a question is for Ask, which reads the recordings and answers
-                if typed.split(separator: " ").count >= 3 {
-                    Button { ask(query.trimmingCharacters(in: .whitespaces)) } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "sparkle.magnifyingglass")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Ask this instead").font(.rowTitle)
-                                Text("Reads your recordings and answers the question").font(.meta).foregroundStyle(Color.ink2)
-                            }
-                            Spacer()
-                        }
-                        .foregroundStyle(Color.ember)
-                        .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.plain)
-                    .plainRow()
-                }
-                if shown.isEmpty {
-                    Text("No recording has the words “\(query)”.")
-                        .foregroundStyle(Color.ink2)
-                        .plainRow()
-                }
             }
-            ForEach(days(of: shown), id: \.title) { day in
-                Text(day.title)
-                    .eyebrow()
-                    .padding(.top, 14)
-                    .padding(.leading, 4)
+            ForEach(groups, id: \.key) { day in
+                // today's recordings follow the masthead, which carries the date
+                if day.title != "Today" {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(day.title)
+                            .font(.display(17, .regular, italic: true))
+                            .foregroundStyle(Color.ink)
+                        Text(day.detail)
+                            .eyebrow()
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 10)
+                    .padding(.bottom, 2)
+                    .overlay(alignment: .top) { Rule() }
                     .plainRow()
+                    .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isHeader)
+                }
                 ForEach(day.items) { summary in
                     let isLive = summary.session.name == liveName
                     Button { open(summary.session) } label: {
-                        SessionRow(summary: summary, isLive: isLive, needle: needle)
+                        SessionRow(summary: summary, isLive: isLive,
+                                   ruleAbove: day.title == "Today" && summary.id == day.items.first?.id,
+                                   ruleBelow: summary.id != day.items.last?.id)
                     }
                     .buttonStyle(.plain)
                     .plainRow()
@@ -410,25 +433,41 @@ private struct HomeList: View {
     }
 
     private struct Day {
+        /// The date, to tell one Monday from the next.
+        let key: String
+        /// "Today", "Yesterday", or the weekday.
         let title: String
+        /// The date written out, beside the title.
+        let detail: String
         var items: [SessionSummary]
     }
 
     private func days(of summaries: [SessionSummary]) -> [Day] {
         let calendar = Calendar.current
-        let format = DateFormatter()
-        format.dateFormat = "EEEE d MMMM"
+        let key = DateFormatter()
+        key.dateFormat = "yyyy-MM-dd"
+        let full = DateFormatter()
+        full.dateFormat = "EEEE d MMMM"
+        let weekday = DateFormatter()
+        weekday.dateFormat = "EEEE"
+        let date = DateFormatter()
         var out: [Day] = []
         for summary in summaries {
-            var title = "Earlier"
+            var day = Day(key: "earlier", title: "Earlier", detail: "", items: [summary])
             if let start = summary.start {
-                title = calendar.isDateInToday(start) ? "Today"
-                    : calendar.isDateInYesterday(start) ? "Yesterday" : format.string(from: start)
+                if calendar.isDateInToday(start) {
+                    day = Day(key: key.string(from: start), title: "Today", detail: full.string(from: start), items: [summary])
+                } else if calendar.isDateInYesterday(start) {
+                    day = Day(key: key.string(from: start), title: "Yesterday", detail: full.string(from: start), items: [summary])
+                } else {
+                    date.dateFormat = calendar.isDate(start, equalTo: Date(), toGranularity: .year) ? "d MMMM" : "d MMMM yyyy"
+                    day = Day(key: key.string(from: start), title: weekday.string(from: start), detail: date.string(from: start), items: [summary])
+                }
             }
-            if out.last?.title == title {
+            if out.last?.key == day.key {
                 out[out.count - 1].items.append(summary)
             } else {
-                out.append(Day(title: title, items: [summary]))
+                out.append(day)
             }
         }
         return out
@@ -437,97 +476,85 @@ private struct HomeList: View {
 
 private struct EmptyLibrary: View {
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "waveform")
-                .font(.system(size: 40, weight: .light))
+        VStack(alignment: .leading, spacing: 10) {
+            Text("An empty page.")
+                .font(.display(26, .medium))
+                .foregroundStyle(Color.ink)
+            Text("Tap the button below, then lock the phone and put it away. It keeps listening and writes down what is said, on this phone only.")
+                .font(.display(17))
+                .lineSpacing(4)
                 .foregroundStyle(Color.ink2)
-            Text("Nothing recorded yet")
-                .font(.headline)
-            Text("Tap the button below, then lock the phone and put it away. It keeps listening and transcribes what is said, on this phone only.")
-                .font(.subheadline)
-                .foregroundStyle(Color.ink2)
-                .multilineTextAlignment(.center)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 80)
-        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 28)
+        .overlay(alignment: .top) { Rule(color: .hairline) }
     }
 }
 
 private extension View {
-    /// A list row that is only its content, on the page colour.
+    /// A list row that is only its content, on the page colour, inside the page's margins.
     func plainRow() -> some View {
         listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 22))
     }
 }
 
-/// One recording as a card: its title with the time and date at the right end, what it was about, and how long
-/// it is, or what is being done to it.
+/// One recording as a line in a table of contents: when it started, its title and what it came to, and how
+/// long it is. What is being done to it stands in for the gist while that runs.
 private struct SessionRow: View {
     let summary: SessionSummary
     let isLive: Bool
-    let needle: String
+    let ruleAbove: Bool
+    let ruleBelow: Bool
     @EnvironmentObject private var later: LaterTranscriber
     @EnvironmentObject private var tagger: SpeakerTagger
     @EnvironmentObject private var summaries: SummaryWriter
 
     var body: some View {
         let work = isLive ? nil : workStatus(for: summary.session.name, later: later, tagger: tagger, summaries: summaries)
-        VStack(alignment: .leading, spacing: 7) {
-            HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(time)
+                .font(.system(size: 13, weight: .medium).monospacedDigit())
+                .foregroundStyle(isLive ? Color.emberInk : Color.accent)
+                .lineLimit(1)
+                .frame(width: Self.timeWidth, alignment: .leading)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(summary.title)
                     .font(.rowTitle)
                     .foregroundStyle(Color.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                Spacer(minLength: 8)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(time)
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(Color.ink2)
-                    Text(day)
-                        .font(.caption)
-                        .foregroundStyle(Color.ink3)
-                }
-            }
-            if let work {
-                HStack(spacing: 10) {
-                    WaveToLines(progress: work.progress, columns: 16, height: 18)
-                        .frame(width: 84)
-                    Text(work.stage.line)
+                if let work {
+                    HStack(spacing: 10) {
+                        WaveToLines(progress: work.progress, columns: 12, height: 16)
+                            .frame(width: 54)
+                        Text(work.stage.line)
+                            .font(.subheadline)
+                            .foregroundStyle(Color.ink2)
+                            .lineLimit(1)
+                    }
+                    .padding(.vertical, 2)
+                } else {
+                    Text(gist)
                         .font(.subheadline)
                         .foregroundStyle(Color.ink2)
-                }
-                .padding(.vertical, 3)
-            } else {
-                Text(snippet)
-                    .font(.subheadline)
-                    .foregroundStyle(Color.ink2)
-                    .lineLimit(2)
-                    .lineSpacing(2)
-                    .multilineTextAlignment(.leading)
-            }
-            HStack(spacing: 6) {
-                if isLive {
-                    Circle().fill(Color.ember).frame(width: 7, height: 7)
-                    Text("Recording now")
-                        .foregroundStyle(Color.ember)
-                } else {
-                    Image(systemName: "waveform")
-                    Text(formatLength(summary.duration))
+                        .lineLimit(2)
+                        .lineSpacing(2)
+                        .multilineTextAlignment(.leading)
                 }
             }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(Color.ink3)
-            .padding(.top, 1)
+            Spacer(minLength: 6)
+            Text(isLive ? "now" : formatLength(summary.duration))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(isLive ? Color.emberInk : Color.ink2)
         }
-        .padding(15)
+        .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.hairline))
+        .overlay(alignment: .top) { if ruleAbove { Rule(color: .hairline) } }
+        .overlay(alignment: .bottom) { if ruleBelow { Rule(color: .hairline) } }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private var time: String {
@@ -535,28 +562,20 @@ private struct SessionRow: View {
         return DateFormatter.localizedString(from: start, dateStyle: .none, timeStyle: .short)
     }
 
-    /// "30 Dec", or with the year when it is not this one.
-    private var day: String {
-        guard let start = summary.start else { return "" }
-        let f = DateFormatter()
-        f.dateFormat = Calendar.current.isDate(start, equalTo: Date(), toGranularity: .year) ? "d MMM" : "d MMM yyyy"
-        return f.string(from: start)
-    }
+    /// One width for every row's time, so the titles line up: wider where the clock says AM and PM.
+    private static let timeWidth: CGFloat = {
+        let twelveHour = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current)?.contains("a") ?? false
+        return UIFontMetrics.default.scaledValue(for: twelveHour ? 66 : 42)
+    }()
 
-    /// The first words said, or the words around what the search found.
-    private var snippet: String {
-        if summary.pending && !isLive && needle.isEmpty && summary.sentences == 0 {
+    /// What the recording came to: its summary, else the first words said.
+    private var gist: String {
+        if isLive { return summary.sentences == 0 ? "Listening…" : summary.preview }
+        if summary.pending && summary.sentences == 0 {
             return "The audio is saved. The transcript will be generated."
         }
-        if summary.sentences == 0 { return isLive ? "Listening…" : "No speech was transcribed" }
-        if needle.isEmpty && !summary.summary.isEmpty { return summary.summary }
-        guard !needle.isEmpty, let range = summary.text.range(of: needle) else { return summary.preview }
-        let offset = summary.text.distance(from: summary.text.startIndex, to: range.lowerBound)
-        let text = summary.original
-        guard text.count == summary.text.count else { return summary.preview }
-        let from = text.index(text.startIndex, offsetBy: max(0, offset - 40))
-        let to = text.index(from, offsetBy: 160, limitedBy: text.endIndex) ?? text.endIndex
-        return (offset > 40 ? "…" : "") + text[from..<to]
+        if summary.sentences == 0 { return "No speech was transcribed" }
+        return summary.summary.isEmpty ? summary.preview : summary.summary
     }
 }
 
@@ -593,52 +612,61 @@ private struct RecordDock: View {
         }
         .frame(maxWidth: .infinity)
         .background(Color.paper.ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(Color.hairline).frame(height: 1) }
+        .overlay(alignment: .top) { Rule().padding(.horizontal, 22) }
     }
 
     private var idle: some View {
-        VStack(spacing: 6) {
-            Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                if consentSeen { recorder.start() } else { askConsent = true }
-            } label: {
+        Button {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            if consentSeen { recorder.start() } else { askConsent = true }
+        } label: {
+            HStack(spacing: 18) {
                 ZStack {
-                    Circle().fill(Color.card)
-                    Circle().strokeBorder(Color.hairline, lineWidth: 3)
-                    Circle().fill(Color.ember).padding(7)
+                    Circle().fill(Color.ink)
+                    Circle().fill(Color.ember).frame(width: 26, height: 26)
                 }
-                .frame(width: 68, height: 68)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Start recording")
-            .alert("Tell people you are recording", isPresented: $askConsent) {
-                Button("I will. Start recording") {
-                    consentSeen = true
-                    recorder.start()
+                .frame(width: 76, height: 76)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Start listening")
+                        .font(.display(22, .medium))
+                        .foregroundStyle(Color.ink)
+                    Text("Tap once, then put your phone away.")
+                        .font(.display(15, .regular, italic: true))
+                        .foregroundStyle(Color.ink2)
                 }
-                Button("Not now", role: .cancel) {}
-            } message: {
-                Text(Consent.notice)
+                Spacer(minLength: 0)
             }
-            .onAppear { if ProcessInfo.processInfo.arguments.contains("-showConsent") { askConsent = true } }
-            Text("Tap once, then put your phone away")
-                .font(.footnote)
-                .foregroundStyle(Color.ink2)
+            .contentShape(Rectangle())
         }
-        .padding(.top, 12)
-        .padding(.bottom, 6)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Start recording")
+        .accessibilityHint("Tap once, then put your phone away")
+        .alert("Tell people you are recording", isPresented: $askConsent) {
+            Button("I will. Start recording") {
+                consentSeen = true
+                recorder.start()
+            }
+            Button("Not now", role: .cancel) {}
+        } message: {
+            Text(Consent.notice)
+        }
+        .onAppear { if ProcessInfo.processInfo.arguments.contains("-showConsent") { askConsent = true } }
+        .padding(.horizontal, 22)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
     }
 
     private var live: some View {
         Button { showRecording = true } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 Circle()
-                    .fill(recorder.isPaused ? Color.orange : Color.ember)
-                    .frame(width: 10, height: 10)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
+                    .fill(recorder.isPaused ? Color.ink3 : Color.ember)
+                    .frame(width: 12, height: 12)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(statusTitle(recorder.status))
-                            .font(.subheadline.weight(.semibold))
+                            .font(.display(20, .medium))
+                            .foregroundStyle(Color.ink)
                         if let start = recorder.startedAt {
                             TimelineView(.periodic(from: start, by: 1)) { context in
                                 Text(formatDuration(context.date.timeIntervalSince(start)))
@@ -648,7 +676,7 @@ private struct RecordDock: View {
                         }
                     }
                     Text(lastWords)
-                        .font(.footnote)
+                        .font(.display(15, .regular, italic: true))
                         .foregroundStyle(Color.ink2)
                         .lineLimit(1)
                 }
@@ -657,8 +685,8 @@ private struct RecordDock: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Color.ink2)
             }
-            .padding(.horizontal)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -724,109 +752,151 @@ private struct RecordingView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.down")
-                        .font(.title3.weight(.semibold))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.ink)
                         .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("Hide. The recording carries on")
-                Spacer()
-                Menu {
-                    Toggle("Live Transcription", isOn: $recorder.liveWords)
-                    Text("Uses more battery")
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.title3)
-                        .frame(width: 44, height: 44)
-                }
-                .accessibilityLabel("Options")
+                Circle()
+                    .fill(recorder.status == .recording ? Color.ember : Color.ink3)
+                    .frame(width: 9, height: 9)
+                    .accessibilityHidden(true)
+                Text(statusTitle(recorder.status))
+                    .eyebrow(recorder.status == .recording ? .emberInk : .ink2)
+                Spacer(minLength: 8)
+                Text(listening)
+                    .eyebrow()
+                    .lineLimit(1)
+                    .accessibilityLabel("Listening for \(listening)")
             }
-            .padding(.horizontal, 8)
+            .padding(.leading, 10)
+            .padding(.trailing, 22)
 
-            VStack(spacing: 6) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(recorder.status == .recording ? Color.ember : recorder.isPaused ? .orange : Color.ink3)
-                        .frame(width: 10, height: 10)
-                    Text(statusTitle(recorder.status))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.ink2)
-                }
-                if let start = recorder.startedAt {
-                    TimelineView(.periodic(from: start, by: 1)) { context in
-                        Text(formatDuration(context.date.timeIntervalSince(start)))
-                            .font(.system(size: 54, weight: .light, design: .serif).monospacedDigit())
-                            .foregroundStyle(Color.ink)
-                    }
-                } else {
-                    Text("0:00")
-                        .font(.system(size: 54, weight: .light, design: .serif).monospacedDigit())
-                        .foregroundStyle(Color.ink3)
-                }
+            VStack(alignment: .leading, spacing: 4) {
+                clock
                 if case .paused(let why) = recorder.status {
                     Text(why)
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
+                        .font(.display(17, .regular, italic: true))
+                        .foregroundStyle(Color.emberInk)
+                } else if let start = recorder.startedAt {
+                    Text("since \(DateFormatter.localizedString(from: start, dateStyle: .none, timeStyle: .short))")
+                        .font(.display(17, .regular, italic: true))
+                        .foregroundStyle(Color.ink2)
                 }
-                LevelWave(level: recorder.status == .recording ? recorder.level : 0)
-                    .padding(.top, 4)
+                LevelLine(level: recorder.status == .recording ? recorder.level : 0)
+                    .padding(.top, 14)
             }
-            .padding(.bottom, 12)
+            .padding(.horizontal, 22)
+            .padding(.top, 12)
+            .padding(.bottom, 18)
 
-            Divider()
+            Rule().padding(.horizontal, 22)
+            HStack {
+                Text("Live Transcription")
+                    .eyebrow()
+                Spacer()
+                Toggle("Live Transcription", isOn: $recorder.liveWords)
+                    .labelsHidden()
+                    .tint(.accent)
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 10)
             LiveTranscript()
-            Divider()
+            Rule().padding(.horizontal, 22)
 
-            VStack(spacing: 8) {
+            HStack(spacing: 18) {
+                // only the circle stops it: a recording must not end on a stray touch
                 Button {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     recorder.stop()
                 } label: {
                     ZStack {
-                        Circle().fill(Color.card)
-                        Circle().strokeBorder(Color.hairline, lineWidth: 3)
+                        Circle().strokeBorder(Color.ink, lineWidth: 2)
                         if busy {
                             ProgressView()
                         } else {
-                            RoundedRectangle(cornerRadius: 7).fill(Color.ember).frame(width: 28, height: 28)
+                            RoundedRectangle(cornerRadius: 4).fill(Color.ember).frame(width: 24, height: 24)
                         }
                     }
-                    .frame(width: 68, height: 68)
+                    .frame(width: 76, height: 76)
+                    .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .disabled(busy)
                 .accessibilityLabel("Stop recording")
-                Text(busy ? statusTitle(recorder.status) : "Lock the phone or switch apps: it keeps listening")
-                    .font(.footnote)
-                    .foregroundStyle(Color.ink2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(busy ? statusTitle(recorder.status) : "Stop")
+                        .font(.display(22, .medium))
+                        .foregroundStyle(Color.ink)
+                    Text("Lock the phone. It keeps listening.")
+                        .font(.display(15, .regular, italic: true))
+                        .foregroundStyle(Color.ink2)
+                }
+                Spacer(minLength: 0)
             }
-            .padding(.top, 12)
-            .padding(.bottom, 6)
+            .padding(.horizontal, 22)
+            .padding(.top, 16)
+            .padding(.bottom, 8)
         }
         .background(Color.paper.ignoresSafeArea())
     }
 
     private var busy: Bool { recorder.status == .starting || recorder.status == .stopping }
+
+    /// "English · Hindi": what is being listened for.
+    private var listening: String {
+        LanguageChoice.allCases.filter { recorder.languages.contains($0) }
+            .map { String(describing: $0).capitalized }
+            .joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private var clock: some View {
+        if let start = recorder.startedAt {
+            TimelineView(.periodic(from: start, by: 1)) { context in
+                Text(formatDuration(context.date.timeIntervalSince(start)))
+                    .font(.display(84, .light).monospacedDigit())
+                    .tracking(-2)
+                    .foregroundStyle(Color.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+            }
+        } else {
+            Text("0:00")
+                .font(.display(84, .light).monospacedDigit())
+                .tracking(-2)
+                .foregroundStyle(Color.ink3)
+        }
+    }
 }
 
-/// The last few seconds of microphone level as bars: it should move when someone speaks.
-private struct LevelWave: View {
+/// The last few seconds of microphone level as one line of ink: it should move when someone speaks.
+private struct LevelLine: View {
     let level: Float
-    @State private var history = [Float](repeating: 0, count: 36)
+    @State private var history = [Float](repeating: 0, count: 44)
 
     var body: some View {
-        HStack(alignment: .center, spacing: 3) {
-            ForEach(history.indices, id: \.self) { i in
-                Capsule()
-                    .fill(Color.ember.opacity(0.35 + 0.65 * Double(i) / Double(history.count)))
-                    .frame(width: 3, height: max(3, CGFloat(history[i]) * 40))
+        Canvas { context, size in
+            let step = size.width / CGFloat(history.count - 1)
+            let mid = size.height / 2
+            var path = Path()
+            path.move(to: CGPoint(x: 0, y: mid))
+            for i in 1..<history.count {
+                // one arc per reading, up then down, as tall as the reading is loud
+                let sign: CGFloat = i % 2 == 0 ? 1 : -1
+                let reach = sign * CGFloat(min(1, history[i])) * mid * 1.9
+                let x = CGFloat(i) * step
+                path.addQuadCurve(to: CGPoint(x: x, y: mid), control: CGPoint(x: x - step / 2, y: mid + reach))
             }
+            context.stroke(path, with: .color(.accent), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
         }
-        .frame(height: 42)
+        .frame(height: 40)
         .onChange(of: level) { new in
             history.removeFirst()
             history.append(new)
@@ -837,21 +907,26 @@ private struct LevelWave: View {
     }
 }
 
+/// What is being said, like a page being written: earlier sentences step back, the newest stands out.
 private struct LiveTranscript: View {
     @EnvironmentObject private var recorder: Recorder
 
     var body: some View {
         let lines = recorder.lines.compactMap(LiveLine.init)
+        let newest = recorder.partial.isEmpty ? lines.last { !$0.isNote }?.id : nil
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     if recorder.isSaving {
-                        Label("Battery saver is on. The audio is being saved, and the transcript and summary are generated when the recording ends.", systemImage: "battery.25")
-                            .font(.subheadline)
+                        Text("Battery saver is on. The audio is being saved, and the transcript and summary are generated when the recording ends.")
+                            .font(.display(17, .regular, italic: true))
+                            .lineSpacing(4)
                             .foregroundStyle(Color.ink2)
                     } else if lines.isEmpty && recorder.partial.isEmpty {
                         Text(recorder.liveWords ? "Listening. Words appear here as they are spoken."
                                                 : "Listening. Each sentence appears here a few seconds after it is finished.")
+                            .font(.display(17, .regular, italic: true))
+                            .lineSpacing(4)
                             .foregroundStyle(Color.ink2)
                     }
                     ForEach(lines) { line in
@@ -860,28 +935,24 @@ private struct LiveTranscript: View {
                                 .font(.footnote)
                                 .foregroundStyle(Color.ink2)
                         } else {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(line.time)
-                                    .font(.meta)
-                                    .foregroundStyle(Color.ink3)
-                                Text(line.text)
-                                    .font(.reading)
-                                    .lineSpacing(3)
-                                    .foregroundStyle(Color.ink)
-                                    .textSelection(.enabled)
-                            }
+                            Text(line.text)
+                                .font(.display(line.id == newest ? 21 : 17))
+                                .lineSpacing(line.id == newest ? 6 : 4)
+                                .foregroundStyle(line.id == newest ? Color.ink : Color.ink2)
+                                .textSelection(.enabled)
                         }
                     }
                     if !recorder.partial.isEmpty {
-                        Text(recorder.partial)
-                            .font(.reading)
-                            .lineSpacing(3)
-                            .foregroundStyle(Color.ink2)
+                        (Text(recorder.partial) + Text(" ▍").foregroundColor(.accent))
+                            .font(.display(21))
+                            .lineSpacing(6)
+                            .foregroundStyle(Color.ink)
                     }
                     Color.clear.frame(height: 1).id("end")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+                .padding(.horizontal, 22)
+                .padding(.vertical, 12)
             }
             .onChange(of: recorder.lines.count) { _ in proxy.scrollTo("end", anchor: .bottom) }
             .onChange(of: recorder.partial) { _ in proxy.scrollTo("end", anchor: .bottom) }
@@ -920,7 +991,7 @@ private struct SettingsView: View {
                                     if on {
                                         Image(systemName: "checkmark")
                                             .fontWeight(.semibold)
-                                            .foregroundStyle(Color.ember)
+                                            .foregroundStyle(Color.accent)
                                     }
                                 }
                             }

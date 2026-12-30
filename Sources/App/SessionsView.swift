@@ -40,43 +40,58 @@ struct SessionDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             Button { renaming = session } label: {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(subtitle)
+                        .eyebrow(.accent)
                     Text(name)
-                        .font(.system(.title2, design: .serif).weight(.semibold))
+                        .font(.display(32, .medium))
+                        .tracking(-0.5)
                         .foregroundStyle(Color.ink)
                         .multilineTextAlignment(.leading)
-                    Text(subtitle)
-                        .font(.footnote)
-                        .foregroundStyle(Color.ink3)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal)
-                .padding(.top, 2)
+                .padding(.horizontal, 22)
+                .padding(.top, 4)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Changes the title")
-            Picker("Show", selection: $tab) {
-                ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
+            // Summary and Transcript, as the two sections of the page
+            HStack(spacing: 24) {
+                ForEach(Tab.allCases) { choice in
+                    Button { tab = choice } label: {
+                        Text(choice.rawValue)
+                            .eyebrow(tab == choice ? .ink : .ink2)
+                            .frame(height: 44)
+                            .overlay(alignment: .bottom) {
+                                Rule(weight: 2, color: tab == choice ? .accent : .clear).padding(.bottom, 9)
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(tab == choice ? .isSelected : [])
+                }
+                Spacer(minLength: 0)
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            .padding(.top, 10)
-            .padding(.bottom, 10)
+            .overlay(alignment: .top) { Rule(weight: 3) }
+            .overlay(alignment: .bottom) { Rule() }
+            .padding(.horizontal, 22)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
             if tab == .summary {
                 SummaryPane(session: session, summary: summary, sentences: entries.filter { !$0.isNote }.count,
                             recording: isLive, work: work)
             } else {
                 transcript
             }
-            Rectangle().fill(Color.hairline).frame(height: 1)
+            Rule().padding(.horizontal, 22)
             if recorder.isActive {
-                Label("Stop the recording to listen.", systemImage: "speaker.slash")
-                    .font(.subheadline)
+                Text("Stop the recording to listen.")
+                    .font(.display(15, .regular, italic: true))
                     .foregroundStyle(Color.ink2)
                     .padding()
             } else if player.segments.isEmpty {
-                Label(loaded ? "This recording has no audio file." : "Loading…", systemImage: "waveform.slash")
-                    .font(.subheadline)
+                Text(loaded ? "This recording has no audio file." : "Loading…")
+                    .font(.display(15, .regular, italic: true))
                     .foregroundStyle(Color.ink2)
                     .padding()
             } else {
@@ -86,6 +101,7 @@ struct SessionDetailView: View {
         .background(Color.paper.ignoresSafeArea())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .toolbarBackground(Color.paper, for: .navigationBar)
         .modifier(RenameAlert(session: $renaming, done: load))
         .sheet(isPresented: $asking) {
@@ -94,7 +110,7 @@ struct SessionDetailView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button("Ask") { asking = true }
-                    .fontWeight(.semibold)
+                    .font(.display(18, .regular, italic: true))
                     .disabled(entries.allSatisfy(\.isNote))
             }
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -259,13 +275,18 @@ struct SessionDetailView: View {
         }
     }
 
-    /// "Wed 30 Dec, 15:34 · 43 min", under the title.
+    /// "Wed 30 Dec · 15:34 · 43 min · 3 voices", over the title.
     private var subtitle: String {
-        let length = formatLength(Double(SessionFiles.audioBytes(of: session)) / 4000)
-        guard let date = SessionReader.startDate(of: session) else { return length }
-        let f = DateFormatter()
-        f.dateFormat = "EEE d MMM, HH:mm"
-        return "\(f.string(from: date)) · \(length)"
+        var parts = [formatLength(Double(SessionFiles.audioBytes(of: session)) / 4000)]
+        if let date = SessionReader.startDate(of: session) {
+            let f = DateFormatter()
+            f.dateFormat = "EEE d MMM"
+            parts.insert(DateFormatter.localizedString(from: date, dateStyle: .none, timeStyle: .short), at: 0)
+            parts.insert(f.string(from: date), at: 0)
+        }
+        let count = Set(voices.values).count
+        if count > 1 { parts.append("\(count) voices") }
+        return parts.joined(separator: " · ")
     }
 
     /// Shown on top of the transcript while it is being written, or when it could not be.
@@ -273,7 +294,7 @@ struct SessionDetailView: View {
     private var transcriptStatus: some View {
         if let work, work.stage == .transcript {
             WorkCard(status: work)
-                .padding(.horizontal)
+                .padding(.horizontal, 22)
                 .padding(.bottom, 8)
         } else if pending && !recorder.isActive {
             HStack(spacing: 12) {
@@ -288,7 +309,7 @@ struct SessionDetailView: View {
                     .buttonStyle(.borderedProminent)
                 }
             }
-            .padding(.horizontal)
+            .padding(.horizontal, 22)
             .padding(.bottom, 8)
         }
     }
@@ -326,19 +347,20 @@ struct SessionDetailView: View {
                     if entries.allSatisfy(\.isNote) && !pending {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("No speech was transcribed in this recording.")
-                                .font(.headline)
+                                .font(.display(20, .medium))
                             Text("Listen to the audio below to check what the microphone picked up.")
-                                .font(.subheadline)
+                                .font(.display(17, .regular, italic: true))
                                 .foregroundStyle(Color.ink2)
                         }
-                        .padding()
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 12)
                     }
                     ForEach(entries) { entry in
                         if entry.isNote {
                             Text("\(Self.clock.string(from: entry.date))  \(entry.text)")
                                 .font(.footnote)
                                 .foregroundStyle(Color.ink2)
-                                .padding(.horizontal)
+                                .padding(.horizontal, 22)
                                 .padding(.vertical, 6)
                         } else {
                             Button {
@@ -407,35 +429,35 @@ private struct EntryRow: View {
     let canPlay: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(SessionDetailView.clock.string(from: entry.date))
-                        .font(.meta)
-                        .foregroundStyle(isActive ? Color.ember : Color.ink3)
-                    if let speaker {
-                        Text(speaker)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(speaker == "Me" ? Color.ember : Color.ink2)
-                    }
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Text(SessionDetailView.clock.string(from: entry.date))
+                    .font(.meta)
+                    .foregroundStyle(isActive ? Color.accent : Color.ink3)
+                if let speaker {
+                    Text(speaker)
+                        .eyebrow(speaker == "Me" ? .accent : .ink2)
                 }
-                Text(entry.text)
-                    .font(.reading)
-                    .lineSpacing(3)
-                    .foregroundStyle(Color.ink)
-                    .multilineTextAlignment(.leading)
+                if isActive {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .font(.caption2)
+                        .foregroundStyle(Color.accent)
+                        .accessibilityHidden(true)
+                }
             }
-            Spacer(minLength: 0)
-            if canPlay {
-                Image(systemName: isActive ? "speaker.wave.2.fill" : "play.circle")
-                    .foregroundStyle(isActive ? Color.ember : Color.ink3)
-                    .accessibilityHidden(true)
-            }
+            Text(entry.text)
+                .font(.reading)
+                .lineSpacing(4)
+                .foregroundStyle(Color.ink)
+                .multilineTextAlignment(.leading)
         }
-        .padding(.horizontal)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isActive ? Color.accentColor.opacity(0.12) : Color.clear)
+        // the line being heard, marked in the margin like a reader's pencil
+        .overlay(alignment: .leading) {
+            if isActive { Rectangle().fill(Color.accent).frame(width: 3).padding(.vertical, 6) }
+        }
         .contentShape(Rectangle())
         .accessibilityHint(canPlay ? "Plays the recording from this sentence" : "")
     }
@@ -488,9 +510,16 @@ private struct PlayerBar: View {
                 .accessibilityLabel("Back 15 seconds")
                 Spacer()
                 Button { player.toggle() } label: {
-                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                        .font(.system(size: 52))
+                    ZStack {
+                        Circle().fill(Color.ink)
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(Color.paper)
+                            .offset(x: player.isPlaying ? 0 : 2)
+                    }
+                    .frame(width: 52, height: 52)
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                 Spacer()
                 Button { player.skip(15) } label: {
@@ -501,10 +530,11 @@ private struct PlayerBar: View {
                 Color.clear.frame(width: 56, height: 1)
             }
         }
-        .padding(.horizontal)
+        .tint(.ink)
+        .padding(.horizontal, 22)
         .padding(.top, 10)
         .padding(.bottom, 8)
-        .background(Color.card.ignoresSafeArea(edges: .bottom))
+        .background(Color.paper.ignoresSafeArea(edges: .bottom))
     }
 
     private static func label(for rate: Float) -> String {
@@ -537,7 +567,7 @@ private struct SummaryPane: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal)
+            .padding(.horizontal, 22)
             .padding(.bottom, 16)
             .animation(.easeOut(duration: 0.25), value: summaries.draft)
         }
@@ -547,26 +577,30 @@ private struct SummaryPane: View {
     private func written(_ s: SummaryText, final: Bool) -> some View {
         if !final, !s.title.isEmpty {
             Text(s.title)
-                .font(.system(.title3, design: .serif).weight(.semibold))
+                .font(.display(22, .medium))
                 .foregroundStyle(Color.ink)
         }
         if !s.summary.isEmpty {
-            card("Summary") {
-                Text(s.summary)
-                    .font(.reading)
-                    .lineSpacing(4)
-                    .foregroundStyle(Color.ink)
-                    .textSelection(.enabled)
-            }
+            // the standfirst: what it came to, set larger than the rest
+            Text(s.summary)
+                .font(.display(19))
+                .lineSpacing(6)
+                .foregroundStyle(Color.ink)
+                .textSelection(.enabled)
+                .padding(.top, 4)
         }
         if !s.points.isEmpty {
-            card("Key points") {
-                ForEach(Array(s.points.enumerated()), id: \.offset) { _, point in
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Circle().fill(Color.ember).frame(width: 5, height: 5).offset(y: -3)
+            section("Key points") {
+                ForEach(Array(s.points.enumerated()), id: \.offset) { index, point in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text("\(index + 1)")
+                            .font(.display(17, .regular, italic: true))
+                            .foregroundStyle(Color.accent)
+                            .frame(minWidth: 14, alignment: .leading)
+                            .accessibilityHidden(true)
                         Text(point)
                             .font(.reading)
-                            .lineSpacing(3)
+                            .lineSpacing(4)
                             .foregroundStyle(Color.ink)
                             .textSelection(.enabled)
                     }
@@ -574,20 +608,22 @@ private struct SummaryPane: View {
             }
         }
         if final || !s.todos.isEmpty {
-            card("To-dos") {
+            section("To do") {
                 if s.todos.isEmpty {
-                    Text("None came up.")
-                        .font(.reading)
-                        .foregroundStyle(Color.ink3)
+                    Text("Nothing came up.")
+                        .font(.display(17, .regular, italic: true))
+                        .foregroundStyle(Color.ink2)
                 }
                 ForEach(Array(s.todos.enumerated()), id: \.offset) { _, todo in
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: "square")
-                            .font(.footnote)
-                            .foregroundStyle(Color.ink3)
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .strokeBorder(Color.ink, lineWidth: 1.5)
+                            .frame(width: 14, height: 14)
+                            .offset(y: 1)
+                            .accessibilityHidden(true)
                         Text(todo)
                             .font(.reading)
-                            .lineSpacing(3)
+                            .lineSpacing(4)
                             .foregroundStyle(Color.ink)
                             .textSelection(.enabled)
                     }
@@ -597,7 +633,8 @@ private struct SummaryPane: View {
         if final {
             Text("Generated on this phone from the transcript. Check anything important against the recording.")
                 .font(.footnote)
-                .foregroundStyle(Color.ink3)
+                .foregroundStyle(Color.ink2)
+                .padding(.top, 4)
         }
     }
 
@@ -610,10 +647,10 @@ private struct SummaryPane: View {
         } else if !SummaryWriter.available {
             note("Summaries are not part of this build.")
         } else if summaries.modelReady {
-            card("Summary") {
+            section("Summary") {
                 Text(summaries.running == nil ? "There is no summary of this recording yet."
                                               : "Waiting for another recording's summary to finish.")
-                    .font(.reading)
+                    .font(.display(17, .regular, italic: true))
                     .foregroundStyle(Color.ink2)
                 if summaries.running == nil {
                     Button("Generate summary") { summaries.write(for: session) }
@@ -621,7 +658,7 @@ private struct SummaryPane: View {
                 }
             }
         } else {
-            card("Summary") {
+            section("Summary") {
                 Text("A title, summary, key points and to-dos are generated on this phone; nothing about your recordings leaves it. \(OnDeviceModels.builtInProblem.map { $0 + " Or get" } ?? "This iPhone needs") Gemma 4, a one-time \(SummaryWriter.modelSize) download.")
                     .font(.reading)
                     .lineSpacing(3)
@@ -633,21 +670,23 @@ private struct SummaryPane: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .font(.reading)
-            .lineSpacing(3)
+            .font(.display(17, .regular, italic: true))
+            .lineSpacing(4)
             .foregroundStyle(Color.ink2)
             .padding(.top, 6)
     }
 
-    private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    /// A part of the page under its own name, with a pale rule over it.
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .eyebrow()
+                .font(.display(17, .regular, italic: true))
+                .foregroundStyle(Color.ink2)
+                .accessibilityAddTraits(.isHeader)
             content()
         }
-        .padding(16)
+        .padding(.top, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.hairline))
+        .overlay(alignment: .top) { Rule(color: .hairline) }
     }
 }

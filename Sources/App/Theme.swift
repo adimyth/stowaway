@@ -1,16 +1,22 @@
 import SwiftUI
 import UIKit
 
-/// Warm paper and ink in the light, warm charcoal in the dark, and one accent.
+/// Paper and ink, like a printed notebook: warm paper in the light, warm charcoal in the dark, black rules,
+/// one accent for what can be tapped or is being pointed at, and red for recording and nothing else.
 enum Palette {
-    static let paper = dynamic((0.961, 0.945, 0.918), (0.086, 0.086, 0.094))
-    static let card = dynamic((1.0, 0.992, 0.976), (0.133, 0.133, 0.145))
-    static let hairline = dynamic((0.89, 0.87, 0.835), (0.2, 0.2, 0.22))
+    static let paper = dynamic((0.953, 0.933, 0.890), (0.082, 0.078, 0.067))
+    static let card = dynamic((0.980, 0.968, 0.937), (0.125, 0.121, 0.106))
+    static let hairline = dynamic((0.835, 0.800, 0.729), (0.235, 0.224, 0.196))
     /// Text: what is read, what supports it, and what is only there to be found (times, labels).
-    static let ink = dynamic((0.13, 0.11, 0.09), (0.95, 0.93, 0.89))
-    static let ink2 = dynamic((0.38, 0.35, 0.31), (0.72, 0.69, 0.64))
-    static let ink3 = dynamic((0.43, 0.40, 0.36), (0.58, 0.56, 0.52))
-    static let ember = UIColor(red: 0.86, green: 0.30, blue: 0.22, alpha: 1)
+    static let ink = dynamic((0.106, 0.102, 0.090), (0.937, 0.910, 0.855))
+    static let ink2 = dynamic((0.396, 0.373, 0.329), (0.710, 0.682, 0.627))
+    static let ink3 = dynamic((0.435, 0.412, 0.365), (0.610, 0.584, 0.537))
+    /// The accent, vermilion. Change these two values to change it everywhere (light, dark).
+    static let accent = dynamic((0.722, 0.208, 0.094), (1.0, 0.557, 0.447))
+    /// Recording: the dot in the record button and the level of the microphone.
+    static let ember = UIColor(red: 0.898, green: 0.282, blue: 0.176, alpha: 1)
+    /// The same red, dark or light enough to be read as text on the page.
+    static let emberInk = dynamic((0.722, 0.196, 0.102), (1.0, 0.520, 0.400))
 
     private static func dynamic(_ light: (CGFloat, CGFloat, CGFloat), _ dark: (CGFloat, CGFloat, CGFloat)) -> UIColor {
         UIColor { traits in
@@ -19,36 +25,59 @@ enum Palette {
         }
     }
 
-    /// The navigation bar and the Summary/Transcript switch in the app's own colours and typeface.
+    /// The navigation bar in the app's own colours and typeface.
     static func applyChrome() {
-        func serif(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
-            let base = UIFont.systemFont(ofSize: size, weight: weight)
-            return base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? base
-        }
         let bar = UINavigationBarAppearance()
         bar.configureWithOpaqueBackground()
         bar.backgroundColor = paper
         bar.shadowColor = .clear
-        bar.largeTitleTextAttributes = [.font: serif(34, .bold), .foregroundColor: ink]
-        bar.titleTextAttributes = [.font: serif(17, .semibold), .foregroundColor: ink]
+        bar.largeTitleTextAttributes = [.font: Typeface.display(34, .medium), .foregroundColor: ink]
+        bar.titleTextAttributes = [.font: Typeface.display(17, .semibold), .foregroundColor: ink]
+        let back = UIBarButtonItemAppearance(style: .plain)
+        back.normal.titleTextAttributes = [.font: Typeface.display(18, .regular, italic: true), .foregroundColor: ink]
+        bar.backButtonAppearance = back
         UINavigationBar.appearance().standardAppearance = bar
         UINavigationBar.appearance().scrollEdgeAppearance = bar
         UINavigationBar.appearance().compactAppearance = bar
-        let switcher = UISegmentedControl.appearance()
-        switcher.selectedSegmentTintColor = card
-        switcher.setTitleTextAttributes([.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 14, weight: .semibold)], for: .selected)
-        switcher.setTitleTextAttributes([.foregroundColor: ink2, .font: UIFont.systemFont(ofSize: 14, weight: .medium)], for: .normal)
+        UINavigationBar.appearance().tintColor = ink
+    }
+}
+
+/// The typefaces. Display is a serif with an italic (titles, the masthead, labels that speak); everything
+/// small and functional is the system's sans. A bundled family named here is used when the app has it.
+enum Typeface {
+    /// A serif family bundled with the app, or nil for the system's serif.
+    static let bundledDisplay: String? = {
+        let family = "Fraunces"
+        return UIFont.fontNames(forFamilyName: family).isEmpty ? nil : family
+    }()
+
+    static func display(_ size: CGFloat, _ weight: UIFont.Weight = .regular, italic: Bool = false) -> UIFont {
+        var descriptor: UIFontDescriptor
+        if let family = bundledDisplay {
+            descriptor = UIFontDescriptor(fontAttributes: [.family: family, .traits: [UIFontDescriptor.TraitKey.weight: weight]])
+        } else {
+            let base = UIFont.systemFont(ofSize: size, weight: weight).fontDescriptor
+            descriptor = base.withDesign(.serif) ?? base
+        }
+        if italic, let slanted = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(.traitItalic)) {
+            descriptor = slanted
+        }
+        return UIFont(descriptor: descriptor, size: size)
     }
 }
 
 extension Color {
-    /// The one accent colour: the record button, and whatever is live or playing.
+    /// What can be tapped, and what is being pointed at: links, the time of a recording, the line being played.
+    static let accent = Color(Palette.accent)
+    /// Recording, and nothing else.
     static let ember = Color(Palette.ember)
+    static let emberInk = Color(Palette.emberInk)
     /// The page behind everything.
     static let paper = Color(Palette.paper)
-    /// Cards and bars that sit on the page.
+    /// Form rows that sit on the page (Settings).
     static let card = Color(Palette.card)
-    /// Thin lines around cards and between areas.
+    /// Thin lines between rows.
     static let hairline = Color(Palette.hairline)
     static let ink = Color(Palette.ink)
     static let ink2 = Color(Palette.ink2)
@@ -56,20 +85,36 @@ extension Color {
 }
 
 extension Font {
+    /// The display serif at a size. Text sizes (up to 24) grow with the phone's text size setting; larger ones are fixed.
+    static func display(_ size: CGFloat, _ weight: UIFont.Weight = .regular, italic: Bool = false) -> Font {
+        let scaled = size <= 24 ? UIFontMetrics.default.scaledValue(for: size) : size
+        return Font(Typeface.display(scaled, weight, italic: italic))
+    }
+
     /// What was said and what is written about it: a serif, for reading.
-    static let reading = Font.system(.body, design: .serif)
-    static let rowTitle = Font.system(.headline, design: .serif)
+    static let reading = Font.display(17)
+    static let rowTitle = Font.display(20, .medium)
     /// Times and lengths.
     static let meta = Font.system(.caption).monospacedDigit()
 }
 
 extension View {
-    /// A small spaced-out label over a block: "SUMMARY", "TODAY".
-    func eyebrow() -> some View {
-        font(.caption2.weight(.semibold))
-            .tracking(1.0)
+    /// A small spaced-out label: "SUMMARY", "WEDNESDAY 30 DECEMBER".
+    func eyebrow(_ color: Color = .ink2) -> some View {
+        font(.system(size: 11, weight: .semibold))
+            .tracking(1.5)
             .textCase(.uppercase)
-            .foregroundStyle(Color.ink3)
+            .foregroundStyle(color)
+    }
+}
+
+/// A printed rule across the page: black and thin or thick, or a pale one between rows.
+struct Rule: View {
+    var weight: CGFloat = 1
+    var color: Color = .ink
+
+    var body: some View {
+        Rectangle().fill(color).frame(height: weight).accessibilityHidden(true)
     }
 }
 
@@ -162,23 +207,23 @@ struct WorkCard: View {
             WaveToLines(progress: status.progress)
             HStack(spacing: 10) {
                 Text(status.stage.line)
-                    .font(.subheadline.weight(.medium))
+                    .font(.display(17, .regular, italic: true))
                     .foregroundStyle(Color.ink2)
                 Spacer(minLength: 0)
                 HStack(spacing: 4) {
                     ForEach(0..<3, id: \.self) { step in
                         Capsule()
-                            .fill(step == status.stage.rawValue ? Color.ember : step < status.stage.rawValue ? Color.ink3 : Color.hairline)
+                            .fill(step == status.stage.rawValue ? Color.accent : step < status.stage.rawValue ? Color.ink3 : Color.hairline)
                             .frame(width: step == status.stage.rawValue ? 18 : 8, height: 4)
                     }
                 }
                 .accessibilityHidden(true)
             }
         }
-        .padding(16)
+        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.hairline))
+        .overlay(alignment: .top) { Rule() }
+        .overlay(alignment: .bottom) { Rule(color: .hairline) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(status.stage.line), \(Int(status.progress * 100)) percent")
     }
