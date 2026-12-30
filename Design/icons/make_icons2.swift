@@ -2,12 +2,13 @@ import AppKit
 
 // Lighter icons (second round). Usage: swift make_icons2.swift <output folder>
 func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> NSColor { NSColor(srgbRed: r, green: g, blue: b, alpha: a) }
-let ink = rgb(0.13, 0.11, 0.09)
-let ember = rgb(0.86, 0.30, 0.22)
+// the app's own ink, recording red and paper (Palette in Sources/App/Theme.swift)
+let ink = rgb(0.106, 0.102, 0.090)
+let ember = rgb(0.898, 0.282, 0.176)
 let emberLight = rgb(0.95, 0.43, 0.30)
 let emberDeep = rgb(0.80, 0.24, 0.17)
-let paper = rgb(0.985, 0.965, 0.93)
-let paperDeep = rgb(0.94, 0.905, 0.85)
+let paper = rgb(0.965, 0.948, 0.910)
+let paperDeep = rgb(0.940, 0.916, 0.868)
 let S: CGFloat = 1024
 let out = CommandLine.arguments[1]
 
