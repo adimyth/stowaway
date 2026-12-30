@@ -288,7 +288,7 @@ private struct HomeBar: View {
     var body: some View {
         HStack(spacing: 0) {
             TimelineView(.everyMinute) { context in
-                Text(Self.format.string(from: context.date))
+                Text(Self.format.string(from: context.date.addingTimeInterval(Today.shift)))
                     .eyebrow()
                     .lineLimit(1)
             }
@@ -325,12 +325,27 @@ private struct HomeBar: View {
     }()
 }
 
+/// Which day counts as today. In the simulator `-daysAgo 1` moves it back, for screenshots of older recordings.
+enum Today {
+    static let shift: TimeInterval = {
+        #if targetEnvironment(simulator)
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-daysAgo"), args.count > i + 1, let days = Double(args[i + 1]) { return -days * 86400 }
+        #endif
+        return 0
+    }()
+
+    static func holds(_ date: Date) -> Bool {
+        Calendar.current.isDate(date, inSameDayAs: Date().addingTimeInterval(shift))
+    }
+}
+
 /// The top of the page, like a newspaper's: the name, a double rule, and what today holds.
 private struct Masthead: View {
     let summaries: [SessionSummary]
 
     var body: some View {
-        let today = summaries.filter { $0.start.map(Calendar.current.isDateInToday) ?? false }
+        let today = summaries.filter { $0.start.map(Today.holds) ?? false }
         VStack(alignment: .leading, spacing: 0) {
             Text(AppInfo.name)
                 .font(.display(58, .regular, italic: true))
@@ -455,9 +470,9 @@ private struct HomeList: View {
         for summary in summaries {
             var day = Day(key: "earlier", title: "Earlier", detail: "", items: [summary])
             if let start = summary.start {
-                if calendar.isDateInToday(start) {
+                if Today.holds(start) {
                     day = Day(key: key.string(from: start), title: "Today", detail: full.string(from: start), items: [summary])
-                } else if calendar.isDateInYesterday(start) {
+                } else if Today.holds(start.addingTimeInterval(86400)) {
                     day = Day(key: key.string(from: start), title: "Yesterday", detail: full.string(from: start), items: [summary])
                 } else {
                     date.dateFormat = calendar.isDate(start, equalTo: Date(), toGranularity: .year) ? "d MMMM" : "d MMMM yyyy"

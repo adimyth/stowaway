@@ -16,8 +16,19 @@ final class AskEngine: ObservableObject {
     @Published private(set) var running = false
     private var cancel: (() -> Void)?
 
+    /// The question the -demoAsk test switch puts.
+    static var demoQuestion: String {
+        #if targetEnvironment(simulator)
+        if let saved = Saved.current { return saved.question }
+        #endif
+        return "Which prices came up?"
+    }
+
     /// Whether a question can be put right now, and if not, why.
     func blocked(recording: Bool) -> String? {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-demoAsk") { return nil }
+        #endif
         if !SummaryWriter.available { return "Asking is not part of this build." }
         if OnDeviceModels.sources().isEmpty {
             return OnDeviceModels.builtInProblem ?? "Asking needs the language model. Get it in Settings › Summaries."
@@ -117,9 +128,25 @@ final class AskEngine: ObservableObject {
 
     #if targetEnvironment(simulator)
     /// The simulator cannot run a model: this plays an answer arriving, to look at the screen.
+    /// A question and its answer saved as Documents/demo_ask.json (an answer generated elsewhere by the same
+    /// model and code), shown in place of the built-in example.
+    struct Saved: Decodable {
+        struct Line: Decodable { let session: String; let time: String; let text: String }
+        let question: String
+        let answer: String
+        let seconds: Double
+        let sources: [Line]
+
+        static let current: Saved? = {
+            let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("demo_ask.json")
+            return (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
+        }()
+    }
+
     private func demo(_ turn: UUID, sessions: [SessionInfo]) {
         running = true
-        let text = "Two prices came up. The supplier quoted about 35 USD a unit for the standard pump (Pump supplier at hall 2, 09:52), and said the price falls with quantity; 500 units can reach Mumbai in three weeks (09:55).\n\n* Minimum order quantity was asked for and not settled\n* You said you would send the quantity needed for a quote"
+        let saved = Saved.current
+        let text = saved?.answer ?? "Two prices came up. The supplier quoted about 35 USD a unit for the standard pump (Pump supplier at hall 2, 09:52), and said the price falls with quantity; 500 units can reach Mumbai in three weeks (09:55).\n\n* Minimum order quantity was asked for and not settled\n* You said you would send the quantity needed for a quote"
         let first = sessions.first
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_800_000_000)
@@ -127,12 +154,20 @@ final class AskEngine: ObservableObject {
                 try? await Task.sleep(nanoseconds: 90_000_000)
                 update(turn) { $0.draft = String(text.prefix(text.count * step / 30)) }
             }
-            let sources: [AskSource] = first.map { s in
+            var sources: [AskSource] = first.map { s in
                 let start = SessionReader.startDate(of: s) ?? Date()
                 return [AskSource(session: s.name, title: SessionTitle.title(of: s, start: start), time: start.addingTimeInterval(72),
                                   text: "We can do thirty five dollars a unit, and less if the quantity is higher.")]
             } ?? []
-            update(turn) { $0.answer = AskAnswer(text: text, sources: sources, model: "demo", seconds: 4.5) }
+            if let saved {
+                let stamp = DateFormatter()
+                stamp.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+                sources = saved.sources.compactMap { line in
+                    guard let s = sessions.first(where: { $0.name == line.session }), let time = stamp.date(from: line.time) else { return nil }
+                    return AskSource(session: s.name, title: SessionTitle.title(of: s, start: SessionReader.startDate(of: s) ?? time), time: time, text: line.text)
+                }
+            }
+            update(turn) { $0.answer = AskAnswer(text: text, sources: sources, model: "demo", seconds: saved?.seconds ?? 4.5) }
             running = false
         }
     }
@@ -192,7 +227,8 @@ struct AskView: View {
                     .padding(.bottom, 16)
                 }
                 .onChange(of: ask.turns) { turns in
-                    if let last = turns.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                    // the question stays at the top with its answer under it, however long the answer grows
+                    if let last = turns.last { withAnimation { proxy.scrollTo(last.id, anchor: .top) } }
                 }
             }
             .background(Color.paper.ignoresSafeArea())
@@ -214,7 +250,7 @@ struct AskView: View {
             }
             .onAppear {
                 if ProcessInfo.processInfo.arguments.contains("-demoAsk"), ask.turns.isEmpty {
-                    ask.ask("Which prices came up?", about: sessions)
+                    ask.ask(AskEngine.demoQuestion, about: sessions)
                 } else if let first, !first.isEmpty, ask.blocked(recording: recorder.isActive) == nil {
                     // the question came from the search field: put it at once
                     ask.ask(first, about: sessions)
