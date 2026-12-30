@@ -7,7 +7,7 @@
 - **Records with the screen locked**, all day if you want.
 - **Transcribes on the phone** in 26 languages, including Hindi mixed with English.
 - **Tells the voices apart** and labels each line.
-- **Writes the summary**, key points and to-dos, and answers questions about anything that was said.
+- **Generates the summary**, key points and to-dos, and answers questions about anything that was said.
 - **Keeps it yours.** Audio and text stay in the app's folder on your phone. See [PRIVACY.md](PRIVACY.md).
 
 > Tell people before you record them. In many places recording a conversation without everyone's agreement is against the law.
@@ -65,7 +65,7 @@ flowchart LR
 | Who spoke | [FluidAudio](https://github.com/FluidInference/FluidAudio) with pyannote and WeSpeaker voice models | 21 MB, in the app | After the recording ends |
 | Summary, to-dos, Ask | Gemma 4 E2B, run by [llama.cpp](https://github.com/ggml-org/llama.cpp) | 3.1 GB, downloaded once | After the recording ends, with the app on screen |
 
-On phones with Apple Intelligence, the model built into iOS writes summaries until Gemma 4 is downloaded.
+On phones with Apple Intelligence, the model built into iOS generates summaries until Gemma 4 is downloaded.
 
 **Measured on an iPhone 17**
 
